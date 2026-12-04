@@ -1,0 +1,53 @@
+name: Matrix3Dwall
+on:
+  push:
+    branches: [main]
+    paths: ['matrix3d.zip', '.github/workflows/matrix3d.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build signed APK
+        env:
+          KS: ${{ secrets.M3D_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.M3D_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.M3D_PASSWORD }}
+          ANDROID_KEY_ALIAS: matrix3d
+        run: |
+          set -o pipefail
+          test -n "$KS" || { echo 'error: no M3D_KEYSTORE_BASE64 secret' | tee build.log; exit 1; }
+          echo "$KS" | base64 --decode > "$RUNNER_TEMP/m3d.jks"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/m3d.jks"
+          unzip -q matrix3d.zip -d "$RUNNER_TEMP/m3d"
+          gradle -p "$RUNNER_TEMP/m3d" :app:assembleRelease --no-daemon 2>&1 | tee build.log
+          cp "$RUNNER_TEMP/m3d/app/build/outputs/apk/release/app-release.apk" Matrix3Dwall.apk
+      - name: Publish APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: matrix3d
+          name: Matrix3Dwall 1.0
+          files: Matrix3Dwall.apk
+          make_latest: false
+      - name: Save error log
+        if: failure()
+        run: |
+          tail -n 150 build.log > /tmp/error.log
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git checkout --orphan build-log-3d
+          git rm -rfq --cached .
+          cp /tmp/error.log error.log
+          git add -f error.log
+          git commit -qm 'Build error log'
+          git push -f origin build-log-3d
