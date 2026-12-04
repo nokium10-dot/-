@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
 
     private void buildHome() {
         body.addView(text(tr("Живые обои MatrixWall Pro","MatrixWall Pro live wallpapers"),22,true));
-        body.addView(text(tr("16 анимированных стилей • 18 палитр • 11 фигур","16 animated styles • 18 palettes • 11 shapes"),14,false));
+        body.addView(text(tr("22 анимированных стиля • 18 палитр • 11 фигур","22 animated styles • 18 palettes • 11 shapes"),14,false));
 
         body.addView(label(tr("БЫСТРАЯ НАСТРОЙКА","QUICK CUSTOMIZATION")));
         body.addView(choiceButton(tr("Стиль обоев","Wallpaper style"), Settings.STYLE_NAMES, Settings.KEY_STYLE, 0));
@@ -171,6 +171,8 @@ public class MainActivity extends Activity {
         body.addView(label(tr("ЭФФЕКТЫ","EFFECTS")));
         body.addView(check(tr("Неоновое свечение фигур","Neon shape glow"),Settings.KEY_GLOW,true));
         body.addView(check(tr("Фоновый дождь символов","Background glyph rain"),Settings.KEY_RAIN,true));
+        body.addView(check(tr("Эффект от касания обоев","Touch burst effect"),Settings.KEY_TOUCH_FX,true));
+        body.addView(check(tr("CRT-сканлайны","CRT scanlines"),Settings.KEY_SCANLINES,false));
         body.addView(check(tr("Звук заставки","Splash sound"),Settings.KEY_SPLASH_SOUND,true));
         body.addView(check(tr("Экономия батареи (меньше кадров)","Battery saver (lower frame rate)"),Settings.KEY_BATTERY_SAVER,false));
         Button reset=button(tr("СБРОСИТЬ НАСТРОЙКИ","RESET SETTINGS"));
@@ -385,8 +387,10 @@ public class MainActivity extends Activity {
 
     private void animateMenu() {
         for(int i=0;i<body.getChildCount();i++) {
-            View child=body.getChildAt(i); child.setAlpha(0f); child.setTranslationY(dp(10));
-            child.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(i*12,180)).setDuration(220).start();
+            View child=body.getChildAt(i); child.animate().cancel();
+            child.setAlpha(0f); child.setTranslationY(dp(28)); child.setScaleX(0.96f);
+            child.animate().alpha(1f).translationY(0f).scaleX(1f).setStartDelay(Math.min(i*35,600))
+                .setDuration(420).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
         }
     }
 
@@ -446,20 +450,16 @@ public class MainActivity extends Activity {
 
     private void showSplash() {
         FrameLayout frame = new FrameLayout(this);
-        // showScreen() has already attached root with setContentView(); detach it
-        // before placing it inside the splash container to avoid an already-parented View crash.
-        if (root.getParent() instanceof ViewGroup) {
-            ((ViewGroup) root.getParent()).removeView(root);
-        }
+        if (root.getParent() instanceof ViewGroup) ((ViewGroup) root.getParent()).removeView(root);
         frame.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        TextView logo = text("MATRIXWALL\\nPRO", 30, true);
-        logo.setGravity(Gravity.CENTER);
-        logo.setBackgroundColor(Color.BLACK);
-        frame.addView(logo, new FrameLayout.LayoutParams(-1, -1));
+        SplashView[] splash = new SplashView[1];
+        splash[0] = new SplashView(this, () -> {
+            splash[0].animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(550)
+                .withEndAction(() -> frame.removeView(splash[0])).start();
+            animateMenu();
+        });
+        frame.addView(splash[0], new FrameLayout.LayoutParams(-1, -1));
         setContentView(frame);
-        AlphaAnimation fadeIn = new AlphaAnimation(0f, 1f);
-        fadeIn.setDuration(700);
-        logo.startAnimation(fadeIn);
         if (prefs.getBoolean(Settings.KEY_SPLASH_SOUND, true)) {
             try {
                 ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 45);
@@ -467,16 +467,6 @@ public class MainActivity extends Activity {
                 new Handler(Looper.getMainLooper()).postDelayed(tone::release, 450);
             } catch (Exception ignored) {}
         }
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            AlphaAnimation fadeOut = new AlphaAnimation(1f, 0f);
-            fadeOut.setDuration(400);
-            fadeOut.setAnimationListener(new Animation.AnimationListener() {
-                public void onAnimationStart(Animation a) {}
-                public void onAnimationRepeat(Animation a) {}
-                public void onAnimationEnd(Animation a) { frame.removeView(logo); }
-            });
-            logo.startAnimation(fadeOut);
-        }, 1000);
     }
 
     private void buildChat() {
@@ -651,7 +641,20 @@ public class MainActivity extends Activity {
         } catch(Exception e){try{startActivity(new Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER));}catch(Exception ignored){}}
     }
     private void openLink(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}catch(Exception e){Toast.makeText(this,"Unable to open link",Toast.LENGTH_SHORT).show();}}
-    private Button button(String s){Button b=new Button(this);b.setText(s);b.setTextColor(Color.BLACK);b.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);b.setBackgroundColor(GREEN);return b;}
+    private Button button(String s){
+        Button b=new Button(this);b.setText(s);b.setTextColor(Color.BLACK);b.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
+        android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{GREEN,Color.rgb(120,255,200)});
+        g.setCornerRadius(dp(14));b.setBackground(g);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));b.setLayoutParams(lp);
+        b.setOnTouchListener((v,e)->{
+            int act=e.getActionMasked();
+            if(act==android.view.MotionEvent.ACTION_DOWN)v.animate().scaleX(0.95f).scaleY(0.95f).setStartDelay(0).setDuration(90).start();
+            else if(act==android.view.MotionEvent.ACTION_UP||act==android.view.MotionEvent.ACTION_CANCEL)v.animate().scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(220).setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start();
+            return false;
+        });
+        return b;
+    }
     private TextView text(String s,int size,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(GREEN);t.setTypeface(Typeface.MONOSPACE,bold?Typeface.BOLD:Typeface.NORMAL);t.setPadding(0,dp(5),0,dp(5));return t;}
     private TextView label(String s){TextView t=text("> "+s,17,true);t.setPadding(0,dp(22),0,dp(5));return t;}
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}

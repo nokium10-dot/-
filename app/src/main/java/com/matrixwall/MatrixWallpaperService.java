@@ -43,6 +43,9 @@ public class MatrixWallpaperService extends WallpaperService {
         private final char[] glyphs = new char[ShapeBank.N];
         private final ArrayList<String> lines = new ArrayList<>();
 
+        private final Fx fx = new Fx();
+        private boolean touchFx = true, scanFx = false;
+        private float frameDt;
         private SharedPreferences prefs;
         private boolean visible;
         private int w = 1, h = 1;
@@ -82,6 +85,12 @@ public class MatrixWallpaperService extends WallpaperService {
             paint.setTextAlign(Paint.Align.CENTER);
             for (int i = 0; i < glyphs.length; i++) glyphs[i] = randomChar();
             loadPrefs();
+            setTouchEventsEnabled(true);
+        }
+
+        @Override
+        public void onTouchEvent(android.view.MotionEvent e) {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) fx.tap(e.getX(), e.getY());
         }
 
         private char randomChar() {
@@ -121,6 +130,8 @@ public class MatrixWallpaperService extends WallpaperService {
             rain = prefs.getBoolean(Settings.KEY_RAIN, true);
             glow = prefs.getBoolean(Settings.KEY_GLOW, true);
             batterySaver = prefs.getBoolean(Settings.KEY_BATTERY_SAVER, false);
+            touchFx = prefs.getBoolean(Settings.KEY_TOUCH_FX, true);
+            scanFx = prefs.getBoolean(Settings.KEY_SCANLINES, false);
             if (shapeMode > 0 && shapeMode <= ShapeBank.COUNT) {
                 curShape = shapeMode - 1;
                 morphing = false;
@@ -134,7 +145,10 @@ public class MatrixWallpaperService extends WallpaperService {
             if (isVisible) {
                 loadPrefs();
                 last = SystemClock.uptimeMillis();
+                fx.start((android.hardware.SensorManager) getSystemService(Context.SENSOR_SERVICE));
                 handler.post(frame);
+            } else {
+                fx.stop();
             }
         }
 
@@ -150,6 +164,7 @@ public class MatrixWallpaperService extends WallpaperService {
         public void onSurfaceDestroyed(SurfaceHolder holder) {
             super.onSurfaceDestroyed(holder);
             visible = false;
+            fx.stop();
             handler.removeCallbacks(frame);
         }
 
@@ -157,6 +172,7 @@ public class MatrixWallpaperService extends WallpaperService {
         public void onDestroy() {
             super.onDestroy();
             visible = false;
+            fx.stop();
             handler.removeCallbacks(frame);
         }
 
@@ -182,8 +198,11 @@ public class MatrixWallpaperService extends WallpaperService {
             try {
                 c = holder.lockCanvas();
                 if (c != null) {
+                    frameDt = dt;
                     update(dt);
+                    fx.update(dt);
                     render(c);
+                    fx.overlay(c, w, h, main(255), hi(255), touchFx, scanFx);
                 }
             } catch (Exception ignored) {
             } finally {
@@ -302,6 +321,10 @@ public class MatrixWallpaperService extends WallpaperService {
                 case 12: case 13: case 14: case 15:
                     if (rain && style != 14) drawRain(c, 0.22f);
                     drawExtra(c, style);
+                    break;
+                case 16: case 17: case 18: case 19: case 20: case 21:
+                    if (rain) drawRain(c, 0.15f);
+                    fx.draw(c, style, w, h, main(255), hi(255), frameDt, rotationSpeed);
                     break;
                 default:
                     if (rain) drawRain(c, 0.55f);

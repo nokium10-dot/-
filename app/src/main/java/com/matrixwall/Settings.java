@@ -17,12 +17,18 @@ final class Settings {
     static final String KEY_GLOW = "glow_effect";
     static final String KEY_BATTERY_SAVER = "battery_saver";
 
+    static final String KEY_TOUCH_FX = "touch_fx";
+    static final String KEY_SCANLINES = "scanlines";
+
     static final String[] STYLE_NAMES = {
         "Фигуры / Shapes", "Матрица / Matrix", "Терминал / Terminal", "Галактика / Galaxy",
         "Тоннель / Tunnel", "Волна / Wave", "Звёздное поле / Starfield", "Кодовая сетка / Code grid",
         "Северное сияние / Aurora", "Орбиты / Orbits", "Пульсация / Pulse", "Кольца / Rings",
         "Частицы / Particles", "Цифровая спираль / Digital spiral", "Дождь символов / Glyph rain",
-        "Геометрия / Geometry"
+        "Геометрия / Geometry",
+        "Гиро-параллакс / Gyro parallax", "Гиро-сфера / Gyro sphere",
+        "Гиро-гравитация / Gyro gravity", "ДНК / DNA",
+        "Фейерверк / Fireworks", "Матричные часы / Matrix clock"
     };
     static final String[] COLOR_NAMES = {
         "Зелёный / Green", "Голубой / Cyan", "Красный / Red", "Янтарный / Amber",
