@@ -1,0 +1,64 @@
+name: MatrixWall OTA
+on:
+  push:
+    branches: [main]
+    paths: ['matrixwall.zip', '.github/workflows/matrixwall4.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build signed APK
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          test -n "$KS" || { echo 'error: no keystore secret' | tee build.log; exit 1; }
+          echo "$KS" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          unzip -q matrixwall.zip -d "$RUNNER_TEMP/mw"
+          gradle -p "$RUNNER_TEMP/mw" :app:assembleRelease --no-daemon 2>&1 | tee build.log
+          cp "$RUNNER_TEMP/mw/app/build/outputs/apk/release/app-release.apk" MatrixWall.apk
+          python3 - "$RUNNER_TEMP/mw" <<'PY'
+          import json, re, sys
+          d = sys.argv[1]
+          g = open(d + '/app/build.gradle').read()
+          json.dump({'code': int(re.search(r'versionCode (\d+)', g).group(1)),
+                     'name': re.search(r'versionName "([^"]+)"', g).group(1),
+                     'notes': open(d + '/notes.txt', encoding='utf-8').read()},
+                    open('version.json', 'w', encoding='utf-8'), ensure_ascii=False)
+          PY
+      - name: Publish OTA release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: matrixwall-ota
+          name: MatrixWall Pro (OTA)
+          files: |
+            MatrixWall.apk
+            version.json
+          make_latest: false
+      - name: Save error log
+        if: failure()
+        run: |
+          tail -n 150 build.log > /tmp/error.log
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git checkout --orphan build-log-4
+          git rm -rfq --cached .
+          cp /tmp/error.log error.log
+          git add -f error.log
+          git commit -qm 'Build error log'
+          git push -f origin build-log-4
