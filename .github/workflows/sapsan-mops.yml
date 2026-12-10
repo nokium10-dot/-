@@ -1,0 +1,32 @@
+name: Sapsan Mops APK
+on:
+  push:
+    branches: [sapsan-mops]
+    paths:
+      - 'SapsanMops-RealLife/**'
+      - '.github/workflows/sapsan-mops.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: SapsanMops-RealLife
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SapsanMops-RealLife-APK
+          path: SapsanMops-RealLife/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
