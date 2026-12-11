@@ -27,15 +27,15 @@ for path in root.rglob("*"):
 
 gradle = root / "app/build.gradle.kts"
 text = gradle.read_text(encoding="utf-8")
-text = re.sub(r'versionCode\\s*=\\s*\\d+', "versionCode = 1020340", text)
-text = re.sub(r'versionName\\s*=\\s*"[^"]+"', 'versionName = "1.2.3-poco1"', text)
+text = re.sub(r'versionCode\s*=\s*\d+', "versionCode = 1020340", text)
+text = re.sub(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.2.3-poco1"', text)
 gradle.write_text(text, encoding="utf-8")
 
 for path in (root / "app/src/main/res").glob("values*/strings.xml"):
     text = path.read_text(encoding="utf-8")
     text = re.sub(
-        r'(<string\\s+name="app_name"[^>]*>).*?(</string>)',
-        r'\\1POCO Liquid Glass\\2',
+        r'(<string\s+name="app_name"[^>]*>).*?(</string>)',
+        r'\1POCO Liquid Glass\2',
         text,
         flags=re.DOTALL,
     )
