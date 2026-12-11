@@ -36,7 +36,7 @@ jobs:
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "ndk;30.0.16248370"
+          packages: "ndk;30.0.16248370;cmake;3.22.1"
 
       - name: Prepare NDK path expected by upstream
         shell: bash
