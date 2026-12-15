@@ -1,0 +1,36 @@
+name: Build ASCII Eye APK
+
+on:
+  push:
+    paths:
+      - "ascii-eye-android/**"
+      - ".github/workflows/build-ascii-eye.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK
+        working-directory: ascii-eye-android
+        run: gradle assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASCII-Eye-debug
+          path: ascii-eye-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
