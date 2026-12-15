@@ -8,3 +8,8 @@ GitHub Actions builds a debug APK on every push affecting this folder, or manual
 Artifact: `ASCII-Eye-debug`.
 
 Package: `com.nokium.asciieye`
+
+
+## Animation update
+
+The eye now uses a repeating close–hold–open blink cycle and a denser character-rendered iris with a brown radial texture, glossy highlights, and touch-following gaze.
