@@ -9,6 +9,8 @@
 name: Build iDroid v0.6 (POCO X8 Pro)
 
 on:
+  push:
+    branches: [idroid-poco-x8-pro]
   workflow_dispatch:
 
 concurrency:
