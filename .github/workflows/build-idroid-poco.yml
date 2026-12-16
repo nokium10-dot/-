@@ -53,6 +53,10 @@ jobs:
       hit: ${{ steps.kept.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          repository: tiann/iDroid
+          ref: v0.9
+          fetch-depth: 0
       # git's own list of those files (path, mode, content), so that a renamed source is another
       # key as a changed one is. Not scripts/gpu-sources.sh: a change to it changes no source.
       - id: key
@@ -77,6 +81,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          repository: tiann/iDroid
+          ref: v0.9
+          fetch-depth: 0
       - name: Xcode
         run: |
           DEVELOPER_DIR="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
