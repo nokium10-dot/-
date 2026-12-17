@@ -45,6 +45,22 @@ private enum class Look(val title: String, val brightness: String, val contrast:
     BRIGHT("Яркий HDR", "0.065", "1.10", "1.10", "Более заметное усиление")
 }
 
+private enum class ProcessingMode { HDR, LOFI }
+
+private enum class LoFiPreset(
+    val title: String,
+    val hint: String,
+    val fps: Int,
+    val maxWidth: Int,
+    val maxHeight: Int,
+    val videoKbps: Int,
+    val audioKbps: Int
+) {
+    SAMPLE("Как в присланном видео", "3 FPS · до 720×1280 · около 90 кбит/с", 3, 720, 1280, 90, 48),
+    LOW("Сильная пикселизация", "3 FPS · до 360×640 · около 45 кбит/с", 3, 360, 640, 45, 32),
+    EXTREME("Экстремально низкое качество", "2 FPS · до 240×426 · около 28 кбит/с", 2, 240, 426, 28, 24)
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +77,8 @@ private fun SoftHdrScreen() {
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(listOf<Uri>()) }
     var look by remember { mutableStateOf(Look.SOFT) }
+    var mode by remember { mutableStateOf(ProcessingMode.HDR) }
+    var loFiPreset by remember { mutableStateOf(LoFiPreset.SAMPLE) }
     var running by remember { mutableStateOf(false) }
     var progressText by remember { mutableStateOf("Добавь видео для начала") }
     var completed by remember { mutableIntStateOf(0) }
@@ -89,7 +107,7 @@ private fun SoftHdrScreen() {
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text("SOFT HDR", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
-                            Text("SDR → HDR10  •  VIDEO STUDIO", color = Color(0xFF9BA5BA), fontSize = 10.sp)
+                            Text("HDR10  •  LO-FI VIDEO STUDIO", color = Color(0xFF9BA5BA), fontSize = 10.sp)
                         }
                         Spacer(Modifier.weight(1f))
                         Surface(color = Color(0xFF24223B), shape = RoundedCornerShape(30.dp)) {
@@ -99,13 +117,32 @@ private fun SoftHdrScreen() {
                 }
                 item {
                     Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF242341), Color(0xFF172A35))), RoundedCornerShape(24.dp)).padding(20.dp)) {
-                        Text("Преобразуй видео", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text(if (mode == ProcessingMode.HDR) "Преобразуй видео в HDR" else "Сделай видео низкого качества", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
-                        Text("Пакетная обработка прямо на телефоне. Исходники остаются нетронутыми.", color = Color(0xFFBAC3D4), fontSize = 13.sp, lineHeight = 19.sp)
+                        Text(if (mode == ProcessingMode.HDR) "Пакетная SDR → HDR10 обработка. Исходники остаются нетронутыми." else "Сильное сжатие, низкое разрешение и мало кадров в секунду. Без HDR.", color = Color(0xFFBAC3D4), fontSize = 13.sp, lineHeight = 19.sp)
                         Spacer(Modifier.height(17.dp))
                         Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !running, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp)) {
                             Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text("Выбрать видео", fontWeight = FontWeight.Bold)
                         }
+                    }
+                }
+                item { SectionLabel("РЕЖИМ ОБРАБОТКИ") }
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = mode == ProcessingMode.HDR,
+                            onClick = { if (!running) mode = ProcessingMode.HDR },
+                            enabled = !running,
+                            modifier = Modifier.weight(1f),
+                            label = { Text("HDR10") }
+                        )
+                        FilterChip(
+                            selected = mode == ProcessingMode.LOFI,
+                            onClick = { if (!running) mode = ProcessingMode.LOFI },
+                            enabled = !running,
+                            modifier = Modifier.weight(1f),
+                            label = { Text("Lo-Fi · SDR") }
+                        )
                     }
                 }
                 item { SectionLabel("ОЧЕРЕДЬ  ·  ${selected.size}") }
@@ -133,20 +170,39 @@ private fun SoftHdrScreen() {
                         Icon(Icons.Rounded.DeleteOutline, null); Spacer(Modifier.width(7.dp)); Text("Очистить очередь")
                     }
                 }
-                item { SectionLabel("СТИЛЬ ОБРАБОТКИ") }
+                item { SectionLabel(if (mode == ProcessingMode.HDR) "СТИЛЬ HDR" else "СТЕПЕНЬ ДЕГРАДАЦИИ") }
                 item {
-                    Column(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(18.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Look.values().forEach { option ->
-                            val active = option == look
-                            Surface(onClick = { if (!running) look = option }, color = if (active) Color(0xFF302D50) else Color.Transparent, shape = RoundedCornerShape(13.dp), border = if (active) androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = .7f)) else null) {
-                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Tune, null, tint = if (active) accent else Color(0xFF8994A8))
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(option.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                        Text(option.hint, color = Color(0xFF929DB1), fontSize = 11.sp)
+                    if (mode == ProcessingMode.HDR) {
+                        Column(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(18.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Look.values().forEach { option ->
+                                val active = option == look
+                                Surface(onClick = { if (!running) look = option }, color = if (active) Color(0xFF302D50) else Color.Transparent, shape = RoundedCornerShape(13.dp), border = if (active) androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = .7f)) else null) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.Tune, null, tint = if (active) accent else Color(0xFF8994A8))
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(option.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                            Text(option.hint, color = Color(0xFF929DB1), fontSize = 11.sp)
+                                        }
+                                        RadioButton(selected = active, onClick = { if (!running) look = option })
                                     }
-                                    RadioButton(selected = active, onClick = { if (!running) look = option })
+                                }
+                            }
+                        }
+                    } else {
+                        Column(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(18.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            LoFiPreset.values().forEach { option ->
+                                val active = option == loFiPreset
+                                Surface(onClick = { if (!running) loFiPreset = option }, color = if (active) Color(0xFF302D50) else Color.Transparent, shape = RoundedCornerShape(13.dp), border = if (active) androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = .7f)) else null) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.LowPriority, null, tint = if (active) accent else Color(0xFF8994A8))
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(option.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                            Text(option.hint, color = Color(0xFF929DB1), fontSize = 11.sp)
+                                        }
+                                        RadioButton(selected = active, onClick = { if (!running) loFiPreset = option })
+                                    }
                                 }
                             }
                         }
@@ -171,11 +227,19 @@ private fun SoftHdrScreen() {
                         onClick = {
                             if (selected.isEmpty() || running) return@Button
                             running = true; total = selected.size; completed = 0; progress = 0f; logs = emptyList()
-                            val queue = selected.toList(); val chosen = look
+                            val queue = selected.toList()
+                            val chosenMode = mode
+                            val chosenLook = look
+                            val chosenLoFi = loFiPreset
                             scope.launch {
                                 queue.forEachIndexed { index, uri ->
                                     progressText = "Обработка ${index + 1} из $total…"
-                                    val result = withContext(Dispatchers.IO) { convertOne(context, uri, chosen) }
+                                    val result = withContext(Dispatchers.IO) {
+                                        when (chosenMode) {
+                                            ProcessingMode.HDR -> convertHdrOne(context, uri, chosenLook)
+                                            ProcessingMode.LOFI -> convertLoFiOne(context, uri, chosenLoFi)
+                                        }
+                                    }
                                     logs = logs + if (result.first) "✓ ${result.second}" else "Ошибка: ${result.second}"
                                     completed = index + 1; progress = completed.toFloat() / total
                                 }
@@ -188,11 +252,17 @@ private fun SoftHdrScreen() {
                         shape = RoundedCornerShape(17.dp)
                     ) {
                         if (running) CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.PlayArrow, null)
-                        Spacer(Modifier.width(8.dp)); Text(if (running) "Обработка…" else "Преобразовать в HDR10", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(8.dp)); Text(if (running) "Обработка…" else if (mode == ProcessingMode.HDR) "Преобразовать в HDR10" else "Создать Lo-Fi видео", fontWeight = FontWeight.Bold)
                     }
                 }
                 item {
-                    Text("Вход: распространённые видеоформаты, доступные декодерам FFmpeg. Выход: MP4 · HEVC Main10 · 1080p60 · BT.2020 · PQ. Рассчитано на SDR-видео BT.709. HDR-оригиналы не конвертируй этим пресетом.", color = Color(0xFF707C92), fontSize = 11.sp, lineHeight = 16.sp)
+                    Text(
+                        if (mode == ProcessingMode.HDR)
+                            "HDR: MP4 · HEVC Main10 · 1080p60 · BT.2020 · PQ. Рассчитано на SDR-видео BT.709."
+                        else
+                            "Lo-Fi: обычный SDR MP4 · H.264 · низкий FPS и битрейт. HDR-метаданные не добавляются. Файлы сохраняются в Movies/SoftHDR/LoFi.",
+                        color = Color(0xFF707C92), fontSize = 11.sp, lineHeight = 16.sp
+                    )
                 }
             }
         }
@@ -203,7 +273,7 @@ private fun SoftHdrScreen() {
     Text(value, color = Color(0xFF8994AA), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
 }
 
-private suspend fun convertOne(context: Context, uri: Uri, look: Look): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+private suspend fun convertHdrOne(context: Context, uri: Uri, look: Look): Pair<Boolean, String> = withContext(Dispatchers.IO) {
     var input: File? = null
     var output: File? = null
     try {
@@ -237,6 +307,67 @@ private suspend fun convertOne(context: Context, uri: Uri, look: Look): Pair<Boo
         context.contentResolver.openOutputStream(destination)?.use { sink -> output.inputStream().use { it.copyTo(sink) } }
         context.contentResolver.update(destination, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
         true to "${output.name} сохранено в Movies/SoftHDR"
+    } catch (e: Throwable) {
+        val root = generateSequence(e) { it.cause }.last()
+        val firstFrame = e.stackTrace.firstOrNull()?.toString() ?: "stack trace unavailable"
+        val details = "${e.javaClass.name}: ${e.message ?: "без сообщения"} | Причина: ${root.javaClass.name}: ${root.message ?: "без сообщения"} | Вызов: $firstFrame"
+        false to details.take(1200)
+    } finally {
+        input?.delete()
+        output?.delete()
+    }
+}
+
+ 
+private suspend fun convertLoFiOne(context: Context, uri: Uri, preset: LoFiPreset): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    var input: File? = null
+    var output: File? = null
+    try {
+        input = File(context.cacheDir, "lofi_in_${System.nanoTime()}.media")
+        context.contentResolver.openInputStream(uri)?.use { src -> input.outputStream().use { dst -> src.copyTo(dst) } }
+            ?: return@withContext false to "Не удалось открыть файл"
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        output = File(context.cacheDir, "LoFi_${stamp}_${System.nanoTime()}.mp4")
+
+        val fps = preset.fps
+        val maxWidth = preset.maxWidth
+        val maxHeight = preset.maxHeight
+        val videoBitrate = preset.videoKbps
+        val audioBitrate = preset.audioKbps
+        val gop = fps * 2
+
+        // SDR-only pipeline: no PQ transfer, BT.2020 conversion or HDR10 metadata.
+        val filter = "fps=$fps,scale=$maxWidth:$maxHeight:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=neighbor"
+        val cmd = "-y -i '${input.absolutePath}' -map 0:v:0 -map 0:a? -vf \"$filter\" -c:v libx264 -preset ultrafast -tune zerolatency -b:v ${videoBitrate}k -maxrate ${videoBitrate}k -bufsize ${videoBitrate * 2}k -pix_fmt yuv420p -g $gop -keyint_min $gop -sc_threshold 0 -threads 4 -color_primaries bt709 -color_trc bt709 -colorspace bt709 -c:a aac -b:a ${audioBitrate}k -movflags +faststart '${output.absolutePath}'"
+
+        val ffmpegKitVersion = FFmpegKitConfig.getVersion()
+        if (ffmpegKitVersion.isNullOrBlank()) return@withContext false to "FFmpegKit не смог определить свою версию"
+        val session = suspendCancellableCoroutine { continuation ->
+            FFmpegKit.executeAsync(cmd) { completedSession ->
+                if (continuation.isActive) continuation.resume(completedSession)
+            }
+        }
+        if (!ReturnCode.isSuccess(session.returnCode) || !output.exists() || output.length() == 0L) {
+            val error = session.failStackTrace ?: session.allLogsAsString.takeLast(350)
+            return@withContext false to (error.ifBlank { "Ошибка FFmpeg" })
+        }
+
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, output.name)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/SoftHDR/LoFi")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val destination = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return@withContext false to "Не удалось создать файл в галерее"
+        val destinationStream = context.contentResolver.openOutputStream(destination)
+        if (destinationStream == null) {
+            context.contentResolver.delete(destination, null, null)
+            return@withContext false to "Не удалось записать файл в галерею"
+        }
+        destinationStream.use { sink -> output.inputStream().use { it.copyTo(sink) } }
+        context.contentResolver.update(destination, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+        true to "${output.name} сохранено в Movies/SoftHDR/LoFi (SDR)"
     } catch (e: Throwable) {
         val root = generateSequence(e) { it.cause }.last()
         val firstFrame = e.stackTrace.firstOrNull()?.toString() ?: "stack trace unavailable"
