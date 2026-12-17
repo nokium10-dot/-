@@ -346,12 +346,13 @@ private suspend fun convertLoFiOne(context: Context, uri: Uri, preset: LoFiPrese
     var finalOutput: File? = null
     val intermediateFiles = mutableListOf<File>()
     try {
-        originalInput = File(context.cacheDir, "lofi_in_${System.nanoTime()}.media")
-        context.contentResolver.openInputStream(uri)?.use { src -> originalInput.outputStream().use { dst -> src.copyTo(dst) } }
+        val inputFile = File(context.cacheDir, "lofi_in_${System.nanoTime()}.media")
+        originalInput = inputFile
+        context.contentResolver.openInputStream(uri)?.use { src -> inputFile.outputStream().use { dst -> src.copyTo(dst) } }
             ?: return@withContext false to "Не удалось открыть файл"
 
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        var currentInput = originalInput
+        var currentInput: File = inputFile
         val safePasses = passes.coerceIn(1, 10)
         val fps = preset.fps
         val maxWidth = preset.maxWidth
