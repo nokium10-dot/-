@@ -58,7 +58,8 @@ private enum class LoFiPreset(
 ) {
     SAMPLE("Как в присланном видео", "3 FPS · до 720×1280 · около 90 кбит/с", 3, 720, 1280, 90, 48),
     LOW("Сильная пикселизация", "3 FPS · до 360×640 · около 45 кбит/с", 3, 360, 640, 45, 32),
-    EXTREME("Экстремально низкое качество", "2 FPS · до 240×426 · около 28 кбит/с", 2, 240, 426, 28, 24)
+    EXTREME("Экстремально низкое качество", "2 FPS · до 240×426 · около 28 кбит/с", 2, 240, 426, 28, 24),
+    POTATO("Максимально шакальное", "1 FPS · до 144×256 · около 12 кбит/с", 1, 144, 256, 12, 16)
 }
 
 class MainActivity : ComponentActivity() {
@@ -79,6 +80,7 @@ private fun SoftHdrScreen() {
     var look by remember { mutableStateOf(Look.SOFT) }
     var mode by remember { mutableStateOf(ProcessingMode.HDR) }
     var loFiPreset by remember { mutableStateOf(LoFiPreset.SAMPLE) }
+    var loFiPasses by remember { mutableIntStateOf(1) }
     var running by remember { mutableStateOf(false) }
     var progressText by remember { mutableStateOf("Добавь видео для начала") }
     var completed by remember { mutableIntStateOf(0) }
@@ -206,6 +208,25 @@ private fun SoftHdrScreen() {
                                 }
                             }
                         }
+                        Spacer(Modifier.height(14.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Количество проходов", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text("Каждый проход повторно ухудшает уже сжатое видео", color = Color(0xFF929DB1), fontSize = 11.sp)
+                            }
+                            Text("$loFiPasses×", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(
+                            value = loFiPasses.toFloat(),
+                            onValueChange = { if (!running) loFiPasses = it.toInt().coerceIn(1, 10) },
+                            valueRange = 1f..10f,
+                            steps = 8,
+                            enabled = !running
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("1 проход", color = Color(0xFF8994AA), fontSize = 10.sp)
+                            Text("10 проходов", color = Color(0xFF8994AA), fontSize = 10.sp)
+                        }
                     }
                 }
                 item {
@@ -231,13 +252,14 @@ private fun SoftHdrScreen() {
                             val chosenMode = mode
                             val chosenLook = look
                             val chosenLoFi = loFiPreset
+                            val chosenPasses = if (chosenMode == ProcessingMode.LOFI) loFiPasses else 1
                             scope.launch {
                                 queue.forEachIndexed { index, uri ->
                                     progressText = "Обработка ${index + 1} из $total…"
                                     val result = withContext(Dispatchers.IO) {
                                         when (chosenMode) {
                                             ProcessingMode.HDR -> convertHdrOne(context, uri, chosenLook)
-                                            ProcessingMode.LOFI -> convertLoFiOne(context, uri, chosenLoFi)
+                                            ProcessingMode.LOFI -> convertLoFiOne(context, uri, chosenLoFi, chosenPasses)
                                         }
                                     }
                                     logs = logs + if (result.first) "✓ ${result.second}" else "Ошибка: ${result.second}"
@@ -319,16 +341,18 @@ private suspend fun convertHdrOne(context: Context, uri: Uri, look: Look): Pair<
 }
 
  
-private suspend fun convertLoFiOne(context: Context, uri: Uri, preset: LoFiPreset): Pair<Boolean, String> = withContext(Dispatchers.IO) {
-    var input: File? = null
-    var output: File? = null
+private suspend fun convertLoFiOne(context: Context, uri: Uri, preset: LoFiPreset, passes: Int): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    var originalInput: File? = null
+    var finalOutput: File? = null
+    val intermediateFiles = mutableListOf<File>()
     try {
-        input = File(context.cacheDir, "lofi_in_${System.nanoTime()}.media")
-        context.contentResolver.openInputStream(uri)?.use { src -> input.outputStream().use { dst -> src.copyTo(dst) } }
+        originalInput = File(context.cacheDir, "lofi_in_${System.nanoTime()}.media")
+        context.contentResolver.openInputStream(uri)?.use { src -> originalInput.outputStream().use { dst -> src.copyTo(dst) } }
             ?: return@withContext false to "Не удалось открыть файл"
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        output = File(context.cacheDir, "LoFi_${stamp}_${System.nanoTime()}.mp4")
 
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        var currentInput = originalInput
+        val safePasses = passes.coerceIn(1, 10)
         val fps = preset.fps
         val maxWidth = preset.maxWidth
         val maxHeight = preset.maxHeight
@@ -336,24 +360,31 @@ private suspend fun convertLoFiOne(context: Context, uri: Uri, preset: LoFiPrese
         val audioBitrate = preset.audioKbps
         val gop = fps * 2
 
-        // SDR-only pipeline: no PQ transfer, BT.2020 conversion or HDR10 metadata.
-        val filter = "fps=$fps,scale=$maxWidth:$maxHeight:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=neighbor"
-        val cmd = "-y -i '${input.absolutePath}' -map 0:v:0 -map 0:a? -vf \"$filter\" -c:v libx264 -preset ultrafast -tune zerolatency -b:v ${videoBitrate}k -maxrate ${videoBitrate}k -bufsize ${videoBitrate * 2}k -pix_fmt yuv420p -g $gop -keyint_min $gop -sc_threshold 0 -threads 4 -color_primaries bt709 -color_trc bt709 -colorspace bt709 -c:a aac -b:a ${audioBitrate}k -movflags +faststart '${output.absolutePath}'"
-
+        // Every pass encodes the previous pass output, accumulating generation loss.
         val ffmpegKitVersion = FFmpegKitConfig.getVersion()
         if (ffmpegKitVersion.isNullOrBlank()) return@withContext false to "FFmpegKit не смог определить свою версию"
-        val session = suspendCancellableCoroutine { continuation ->
-            FFmpegKit.executeAsync(cmd) { completedSession ->
-                if (continuation.isActive) continuation.resume(completedSession)
+
+        for (pass in 1..safePasses) {
+            val passOutput = File(context.cacheDir, "lofi_pass_${System.nanoTime()}_$pass.mp4")
+            intermediateFiles.add(passOutput)
+            val filter = "fps=$fps,scale=$maxWidth:$maxHeight:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=neighbor"
+            val cmd = "-y -i '${currentInput.absolutePath}' -map 0:v:0 -map 0:a? -vf \"$filter\" -c:v libx264 -preset ultrafast -tune zerolatency -b:v ${videoBitrate}k -maxrate ${videoBitrate}k -bufsize ${videoBitrate * 2}k -pix_fmt yuv420p -g $gop -keyint_min $gop -sc_threshold 0 -threads 4 -color_primaries bt709 -color_trc bt709 -colorspace bt709 -c:a aac -b:a ${audioBitrate}k -movflags +faststart '${passOutput.absolutePath}'"
+            val session = suspendCancellableCoroutine { continuation ->
+                FFmpegKit.executeAsync(cmd) { completedSession ->
+                    if (continuation.isActive) continuation.resume(completedSession)
+                }
             }
-        }
-        if (!ReturnCode.isSuccess(session.returnCode) || !output.exists() || output.length() == 0L) {
-            val error = session.failStackTrace ?: session.allLogsAsString.takeLast(350)
-            return@withContext false to (error.ifBlank { "Ошибка FFmpeg" })
+            if (!ReturnCode.isSuccess(session.returnCode) || !passOutput.exists() || passOutput.length() == 0L) {
+                val error = session.failStackTrace ?: session.allLogsAsString.takeLast(350)
+                return@withContext false to "Проход $pass из $safePasses: ${error.ifBlank { "Ошибка FFmpeg" }}"
+            }
+            currentInput = passOutput
+            finalOutput = passOutput
         }
 
+        val outputFile = finalOutput ?: return@withContext false to "Не удалось создать видео"
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, output.name)
+            put(MediaStore.Video.Media.DISPLAY_NAME, "LoFi_${stamp}_${safePasses}pass.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/SoftHDR/LoFi")
             put(MediaStore.Video.Media.IS_PENDING, 1)
@@ -365,16 +396,16 @@ private suspend fun convertLoFiOne(context: Context, uri: Uri, preset: LoFiPrese
             context.contentResolver.delete(destination, null, null)
             return@withContext false to "Не удалось записать файл в галерею"
         }
-        destinationStream.use { sink -> output.inputStream().use { it.copyTo(sink) } }
+        destinationStream.use { sink -> outputFile.inputStream().use { it.copyTo(sink) } }
         context.contentResolver.update(destination, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-        true to "${output.name} сохранено в Movies/SoftHDR/LoFi (SDR)"
+        true to "Сохранено: ${preset.title}, проходов: $safePasses · Movies/SoftHDR/LoFi (SDR)"
     } catch (e: Throwable) {
         val root = generateSequence(e) { it.cause }.last()
         val firstFrame = e.stackTrace.firstOrNull()?.toString() ?: "stack trace unavailable"
         val details = "${e.javaClass.name}: ${e.message ?: "без сообщения"} | Причина: ${root.javaClass.name}: ${root.message ?: "без сообщения"} | Вызов: $firstFrame"
         false to details.take(1200)
     } finally {
-        input?.delete()
-        output?.delete()
+        originalInput?.delete()
+        intermediateFiles.forEach { it.delete() }
     }
 }
