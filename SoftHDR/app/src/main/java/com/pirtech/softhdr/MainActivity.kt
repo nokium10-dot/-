@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.ReturnCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -213,6 +214,9 @@ private suspend fun convertOne(context: Context, uri: Uri, look: Look): Pair<Boo
         output = File(context.cacheDir, "SoftHDR_${stamp}_${System.nanoTime()}.mp4")
         val filter = "fps=60,scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,eq=brightness=${look.brightness}:contrast=${look.contrast}:saturation=${look.saturation},zscale=matrixin=bt709:transferin=bt709:primariesin=bt709:matrix=bt2020nc:transfer=smpte2084:primaries=bt2020:npl=1000,format=yuv420p10le"
         val cmd = "-y -i '${input.absolutePath}' -map 0:v:0 -map 0:a? -vf \"$filter\" -c:v libx265 -preset ultrafast -crf 23 -threads 4 -pix_fmt yuv420p10le -tag:v hvc1 -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -x265-params \"hdr10=1:repeat-headers=1:colorprim=9:transfer=16:colormatrix=9:pools=4:frame-threads=2:wpp=0\" -c:a aac -b:a 160k -movflags +faststart '${output.absolutePath}'"
+        // Force FFmpegKit's Java/JNI configuration class to initialize before starting work.
+        val ffmpegKitVersion = FFmpegKitConfig.getVersion()
+        if (ffmpegKitVersion.isNullOrBlank()) return@withContext false to "FFmpegKit не смог определить свою версию"
         val session = suspendCancellableCoroutine { continuation ->
             FFmpegKit.executeAsync(cmd) { completedSession ->
                 if (continuation.isActive) continuation.resume(completedSession)
@@ -234,7 +238,10 @@ private suspend fun convertOne(context: Context, uri: Uri, look: Look): Pair<Boo
         context.contentResolver.update(destination, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
         true to "${output.name} сохранено в Movies/SoftHDR"
     } catch (e: Throwable) {
-        false to (e.message ?: e.javaClass.simpleName.ifBlank { "Неизвестная ошибка" })
+        val root = generateSequence(e) { it.cause }.last()
+        val firstFrame = e.stackTrace.firstOrNull()?.toString() ?: "stack trace unavailable"
+        val details = "${e.javaClass.name}: ${e.message ?: "без сообщения"} | Причина: ${root.javaClass.name}: ${root.message ?: "без сообщения"} | Вызов: $firstFrame"
+        false to details.take(1200)
     } finally {
         input?.delete()
         output?.delete()
