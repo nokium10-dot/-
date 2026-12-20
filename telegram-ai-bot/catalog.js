@@ -2,7 +2,7 @@
 const cards = [
   {
     "id": "mell-01",
-    "name": "Из-за угла",
+    "name": "Боровы, даровы",
     "brand": "Mellstroy",
     "rarity": "Обычная",
     "value": 1000,
@@ -11,7 +11,7 @@ const cards = [
   },
   {
     "id": "mell-02",
-    "name": "Серьёзный взгляд",
+    "name": "Привет, голова",
     "brand": "Mellstroy",
     "rarity": "Обычная",
     "value": 1000,
@@ -20,7 +20,7 @@ const cards = [
   },
   {
     "id": "mell-03",
-    "name": "Подглядывает",
+    "name": "Ам-ам-ам",
     "brand": "Mellstroy",
     "rarity": "Обычная",
     "value": 1000,
@@ -29,7 +29,7 @@ const cards = [
   },
   {
     "id": "mell-04",
-    "name": "Танец на месте",
+    "name": "Шо ты, лысый? Плаки-плаки?",
     "brand": "Mellstroy",
     "rarity": "Обычная",
     "value": 1000,
@@ -38,7 +38,7 @@ const cards = [
   },
   {
     "id": "mell-05",
-    "name": "Спокойный жест",
+    "name": "Пацаны, я в седьмом классе",
     "brand": "Mellstroy",
     "rarity": "Обычная",
     "value": 1000,
@@ -47,7 +47,7 @@ const cards = [
   },
   {
     "id": "mell-06",
-    "name": "Сейчас объясню",
+    "name": "Что за бизнес?",
     "brand": "Mellstroy",
     "rarity": "Обычная",
     "value": 1000,
@@ -56,7 +56,7 @@ const cards = [
   },
   {
     "id": "mell-07",
-    "name": "Косой взгляд",
+    "name": "Шо ты, Славик, бэм-бэм",
     "brand": "Mellstroy",
     "rarity": "Обычная",
     "value": 1000,
@@ -74,7 +74,7 @@ const cards = [
   },
   {
     "id": "mell-09",
-    "name": "Ну и что?",
+    "name": "А представь, какого мне",
     "brand": "Mellstroy",
     "rarity": "Обычная",
     "value": 1000,
@@ -83,7 +83,7 @@ const cards = [
   },
   {
     "id": "mell-10",
-    "name": "На выход!",
+    "name": "Я не обосрался, это походка такая",
     "brand": "Mellstroy",
     "rarity": "Обычная",
     "value": 1000,
@@ -92,7 +92,7 @@ const cards = [
   },
   {
     "id": "mell-11",
-    "name": "Резкий поворот",
+    "name": "У тебя сзади кто-то стоит",
     "brand": "Mellstroy",
     "rarity": "Необычная",
     "value": 3000,
@@ -101,7 +101,7 @@ const cards = [
   },
   {
     "id": "mell-12",
-    "name": "Прямо в камеру",
+    "name": "Что это? Новый сет на Леона",
     "brand": "Mellstroy",
     "rarity": "Необычная",
     "value": 3000,
@@ -110,7 +110,7 @@ const cards = [
   },
   {
     "id": "mell-13",
-    "name": "Покажи силу",
+    "name": "Я стал неформалом, мне всё равно",
     "brand": "Mellstroy",
     "rarity": "Необычная",
     "value": 3000,
@@ -119,7 +119,7 @@ const cards = [
   },
   {
     "id": "mell-14",
-    "name": "Вот это поворот",
+    "name": "Всем пока!",
     "brand": "Mellstroy",
     "rarity": "Необычная",
     "value": 3000,
@@ -128,7 +128,7 @@ const cards = [
   },
   {
     "id": "mell-15",
-    "name": "Пицца решает",
+    "name": "С вами был Тёмный Друн",
     "brand": "Mellstroy",
     "rarity": "Необычная",
     "value": 3000,
@@ -137,7 +137,7 @@ const cards = [
   },
   {
     "id": "mell-16",
-    "name": "Танец в присяде",
+    "name": "Сегодня проиграли битву, но не войну",
     "brand": "Mellstroy",
     "rarity": "Необычная",
     "value": 3000,
@@ -146,7 +146,7 @@ const cards = [
   },
   {
     "id": "mell-17",
-    "name": "Не понял",
+    "name": "Маленький вкусненький малышочек",
     "brand": "Mellstroy",
     "rarity": "Необычная",
     "value": 3000,
@@ -155,7 +155,7 @@ const cards = [
   },
   {
     "id": "mell-18",
-    "name": "Рука у лица",
+    "name": "В Бога веришь?",
     "brand": "Mellstroy",
     "rarity": "Редкая",
     "value": 10000,
@@ -164,7 +164,7 @@ const cards = [
   },
   {
     "id": "mell-19",
-    "name": "Секретный план",
+    "name": "Бог есть, это логично",
     "brand": "Mellstroy",
     "rarity": "Редкая",
     "value": 10000,
@@ -173,7 +173,7 @@ const cards = [
   },
   {
     "id": "mell-20",
-    "name": "Оглянулся",
+    "name": "Попытка номер миллиард, всем привет",
     "brand": "Mellstroy",
     "rarity": "Редкая",
     "value": 10000,
@@ -182,7 +182,7 @@ const cards = [
   },
   {
     "id": "mell-21",
-    "name": "Что там?",
+    "name": "Давай, три-два-один — бам",
     "brand": "Mellstroy",
     "rarity": "Редкая",
     "value": 10000,
@@ -191,7 +191,7 @@ const cards = [
   },
   {
     "id": "mell-22",
-    "name": "Серьёзный разговор",
+    "name": "Базару ноль, ничего себе",
     "brand": "Mellstroy",
     "rarity": "Редкая",
     "value": 10000,
@@ -200,7 +200,7 @@ const cards = [
   },
   {
     "id": "mell-23",
-    "name": "Сердечко для чата",
+    "name": "О, босс",
     "brand": "Mellstroy",
     "rarity": "Редкая",
     "value": 10000,
@@ -209,7 +209,7 @@ const cards = [
   },
   {
     "id": "mell-24",
-    "name": "На стиле",
+    "name": "Э, хабиби, хабиби",
     "brand": "Mellstroy",
     "rarity": "Эпическая",
     "value": 30000,
@@ -218,7 +218,7 @@ const cards = [
   },
   {
     "id": "mell-25",
-    "name": "Слушаю внимательно",
+    "name": "Чтооо?",
     "brand": "Mellstroy",
     "rarity": "Эпическая",
     "value": 30000,
@@ -227,7 +227,7 @@ const cards = [
   },
   {
     "id": "mell-26",
-    "name": "Мини-движение",
+    "name": "Лимон, зелёные",
     "brand": "Mellstroy",
     "rarity": "Эпическая",
     "value": 30000,
@@ -236,7 +236,7 @@ const cards = [
   },
   {
     "id": "mell-27",
-    "name": "Без комментариев",
+    "name": "Учись, приказ",
     "brand": "Mellstroy",
     "rarity": "Эпическая",
     "value": 30000,
@@ -245,7 +245,7 @@ const cards = [
   },
   {
     "id": "mell-28",
-    "name": "Ночной режим",
+    "name": "Я уже красный, культурно не получится",
     "brand": "Mellstroy",
     "rarity": "Легендарная",
     "value": 100000,
@@ -254,7 +254,7 @@ const cards = [
   },
   {
     "id": "mell-29",
-    "name": "Что происходит?",
+    "name": "И чё, ничё? Или чё-нибудь дашь?",
     "brand": "Mellstroy",
     "rarity": "Легендарная",
     "value": 100000,
@@ -263,7 +263,7 @@ const cards = [
   },
   {
     "id": "mell-30",
-    "name": "Сдержанный смех",
+    "name": "Видел новый мем? Не, не видел",
     "brand": "Mellstroy",
     "rarity": "Легендарная",
     "value": 100000,
@@ -272,7 +272,7 @@ const cards = [
   },
   {
     "id": "mell-31",
-    "name": "Красная кепка",
+    "name": "Рис, овощи, лосось",
     "brand": "Mellstroy",
     "rarity": "Мифическая",
     "value": 300000,
@@ -281,7 +281,7 @@ const cards = [
   },
   {
     "id": "mell-32",
-    "name": "Взгляд через плечо",
+    "name": "Расторопша для печени",
     "brand": "Mellstroy",
     "rarity": "Мифическая",
     "value": 300000,
@@ -290,7 +290,7 @@ const cards = [
   },
   {
     "id": "mell-33",
-    "name": "Поворот в кадре",
+    "name": "С вами блогер Меллстрой",
     "brand": "Mellstroy",
     "rarity": "Древняя",
     "value": 1000000,
@@ -299,7 +299,7 @@ const cards = [
   },
   {
     "id": "mell-34",
-    "name": "Улыбка в камеру",
+    "name": "Кто будет моим охранником?",
     "brand": "Mellstroy",
     "rarity": "Божественная",
     "value": 3000000,
