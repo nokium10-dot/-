@@ -21,5 +21,6 @@ jobs:
         working-directory: telegram-ai-bot
         run: |
           node --check server.js
+          node --check miniapp.js
           node --check storage.js
           node --check backup.js
