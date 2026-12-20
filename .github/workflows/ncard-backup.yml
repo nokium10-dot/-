@@ -36,7 +36,7 @@ jobs:
           GITHUB_BACKUP_TOKEN: ${{ secrets.GITHUB_BACKUP_TOKEN }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          OWNER_ID: "71195190"
+          OWNER_ID: "7119519072"
           GITHUB_BACKUP_OWNER: "nokium10-dot"
           GITHUB_BACKUP_REPO: "ncard-backups"
           GITHUB_BACKUP_BRANCH: "main"
