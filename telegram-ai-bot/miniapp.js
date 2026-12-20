@@ -102,6 +102,7 @@ load();
         first_name: telegramUser.first_name,
         last_name: telegramUser.last_name
       });
+      const game = await store.getGameState(telegramUser.id);
       const user = await store.getUser(telegramUser.id);
       const collectionRows = await store.getCollection(telegramUser.id);
       const counts = new Map();
@@ -129,6 +130,7 @@ load();
           achievements: achievements.length,
           achievementTotal: 5
         },
+        game,
         collection,
         catalog
       });
@@ -138,6 +140,32 @@ load();
     }
   });
 
+  function miniUser(req) { return verifyInitData(req.get("X-Telegram-Init-Data"), process.env.TELEGRAM_BOT_TOKEN); }
+  app.post("/api/miniapp/click", async (req, res) => {
+    const u = miniUser(req); if (!u) return res.status(401).json({ error: "Открой приложение заново через Telegram." });
+    try { if (await store.isBlocked(u.id)) return res.status(403).json({ error: "Доступ ограничен." });
+      await store.upsertUser({ id:u.id, username:u.username, first_name:u.first_name, last_name:u.last_name });
+      return res.json(await store.clickGame(u.id));
+    } catch (e) { console.error("Clicker tap failed:",e); return res.status(500).json({error:"Не удалось сохранить нажатие."}); }
+  });
+  app.post("/api/miniapp/upgrade", async (req, res) => {
+    const u = miniUser(req); if (!u) return res.status(401).json({error:"Открой приложение заново через Telegram."});
+    try { if (await store.isBlocked(u.id)) return res.status(403).json({error:"Доступ ограничен."});
+      await store.upsertUser({id:u.id,username:u.username,first_name:u.first_name,last_name:u.last_name});
+      return res.json(await store.upgradeGame(u.id,String(req.body?.kind||"")));
+    } catch(e) { console.error("Clicker upgrade failed:",e); return res.status(400).json({error:"Не удалось купить улучшение."}); }
+  });
+  app.post("/api/miniapp/shop/buy", async (req, res) => {
+    const u = miniUser(req); if (!u) return res.status(401).json({error:"Открой приложение заново через Telegram."});
+    try { if (await store.isBlocked(u.id)) return res.status(403).json({error:"Доступ ограничен."});
+      await store.upsertUser({id:u.id,username:u.username,first_name:u.first_name,last_name:u.last_name});
+      const card = cards.find(c => c.id === String(req.body?.cardId||"")); if (!card) return res.status(404).json({error:"Карточка не найдена."});
+      const prices = {"Обычная":5000,"Необычная":15000,"Редкая":50000,"Эпическая":150000,"Легендарная":500000,"Мифическая":1500000,"Древняя":5000000,"Божественная":15000000,"Секретная":50000000,"Эксклюзив":150000000};
+      const result = await store.buyShopCard(u.id,card,prices[card.rarity]||5000);
+      if (!result.ok) return res.status(409).json({...result,error:"Недостаточно AM."});
+      return res.json({...result,card:{id:card.id,name:card.name,rarity:card.rarity}});
+    } catch(e) { console.error("Shop purchase failed:",e); return res.status(500).json({error:"Покупка не прошла."}); }
+  });
   bot.command("app", async ctx => {
     if (ctx.chat?.type !== "private") return ctx.reply("Открой приложение в личном чате с ботом.");
     return ctx.reply("NCARD · Твоя коллекция, каталог и профиль", {
