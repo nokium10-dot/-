@@ -944,8 +944,10 @@ bot.on("message:document", async (ctx, next) => {
     const entries = await extractMp4Entries(zipBuffer);
     const imported = [];
     const skipped = [];
+    const failed = [];
     const seen = new Set();
-    for (const entry of entries) {
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
       const sourceId = normalizeVideoFilename(entry.filename);
       const card = CARDS.find(item => item.sourceFile === sourceId);
       if (!card || seen.has(card.id)) {
@@ -953,22 +955,44 @@ bot.on("message:document", async (ctx, next) => {
         continue;
       }
       seen.add(card.id);
-      const sent = await bot.api.sendVideo(OWNER_ID, new InputFile(entry.data, entry.filename), {
-        caption: "Импорт видео для карточки " + card.id,
-        supports_streaming: true
-      });
-      const videoId = sent.video?.file_id;
-      if (!videoId) {
-        skipped.push(entry.filename);
-        continue;
+      try {
+        // Keep repeat imports idempotent: an already connected card is not uploaded again.
+        if (await store.getCardVideo(card.id)) {
+          skipped.push(entry.filename + " (уже подключено)");
+          continue;
+        }
+        const sent = await bot.api.sendVideo(OWNER_ID, new InputFile(entry.data, entry.filename), {
+          caption: "Импорт видео для карточки " + card.id,
+          supports_streaming: true
+        });
+        const videoId = sent.video?.file_id;
+        if (!videoId) throw new Error("Telegram не вернул file_id видео.");
+        await store.setCardVideo(card.id, videoId);
+        try { await bot.api.deleteMessage(OWNER_ID, sent.message_id); } catch (_) {}
+        imported.push(card.id);
+      } catch (videoError) {
+        failed.push(entry.filename + ": " + videoError.message);
+        console.warn("Video import failed for " + entry.filename + ":", videoError.message);
       }
-      await store.setCardVideo(card.id, videoId);
-      try { await bot.api.deleteMessage(OWNER_ID, sent.message_id); } catch (_) {}
-      imported.push(card.id);
+      if ((i + 1) % 5 === 0 || i === entries.length - 1) {
+        try {
+          await ctx.api.editMessageText(ctx.chat.id, status.message_id,
+            "⏳ Импорт видео…\nОбработано: " + (i + 1) + "/" + entries.length +
+            "\nПодключено сейчас: " + imported.length +
+            "\nОшибок: " + failed.length);
+        } catch (_) {}
+      }
     }
+    let connected = 0;
+    for (const card of CARDS) if (await store.getCardVideo(card.id)) connected++;
+    const failureDetails = failed.length
+      ? "\n\nОшибки:\n" + failed.slice(0, 5).join("\n") + (failed.length > 5 ? "\n…и ещё " + (failed.length - 5) : "")
+      : "";
     await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-      "✅ Импорт завершён.\nПодключено видео: " + imported.length + "/" + CARDS.length +
+      "✅ Импорт завершён.\nПодключено в каталоге: " + connected + "/" + CARDS.length +
+      "\nДобавлено сейчас: " + imported.length +
       "\nПропущено файлов: " + skipped.length +
+      "\nОшибок: " + failed.length + failureDetails +
       "\n\nОткрой /nadmin → «Видео», чтобы проверить каталог.");
   } catch (error) {
     console.error("MEMCARD ZIP import failed:", error);
