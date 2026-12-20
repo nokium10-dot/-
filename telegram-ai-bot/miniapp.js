@@ -88,23 +88,25 @@ $("tapButton").addEventListener("click",async()=>{try{const d=await postGame("/a
 document.querySelectorAll("[data-upgrade]").forEach(b=>b.addEventListener("click",async()=>{try{const d=await postGame("/api/miniapp/upgrade",{kind:b.dataset.upgrade});if(!d.ok)throw new Error("Не хватает AM.");const fresh=await(await fetch("/api/miniapp/me",{headers:{"X-Telegram-Init-Data":tg.initData}})).json();renderGame(fresh.game);$("tapNotice").textContent="Прокачка куплена. Новый уровень: "+d.level;}catch(e){$("tapNotice").textContent=e.message;}}));
 function renderShop(items){const q=($("searchShop").value||"").toLowerCase();const list=(items||[]).filter(c=>(c.name+" "+c.rarity).toLowerCase().includes(q));$("shopList").innerHTML=list.map(c=>"<div class=\"item\"><div class=\"symbol\">"+(rarityColor[c.rarity]||"🎴")+"</div><div class=\"details\"><b>"+esc(c.name)+"</b><span>"+esc(c.rarity)+" · <span class=\"shop-price\">"+money(prices[c.rarity]||5000)+"</span></span></div><button class=\"buy\" data-buy=\""+esc(c.id)+"\">Купить</button></div>").join("");$("shopList").querySelectorAll("[data-buy]").forEach(b=>b.addEventListener("click",async()=>{b.disabled=true;try{const d=await postGame("/api/miniapp/shop/buy",{cardId:b.dataset.buy});setBalance(d.balance);const fresh=await(await fetch("/api/miniapp/me",{headers:{"X-Telegram-Init-Data":tg.initData}})).json();if(fresh.collection)renderList($("collectionList"),fresh.collection,true);if(fresh.catalog){payload.catalog=fresh.catalog;renderList($("catalogList"),fresh.catalog,false);}renderGame(fresh.game);$("tapNotice").textContent="Карточка добавлена: "+d.card.name;b.textContent="Куплено";}catch(e){$("tapNotice").textContent=e.message;b.disabled=false;}}));}
 $("searchShop").addEventListener("input",()=>renderShop(payload?.catalog||[]));
-async function load(){try{const r=await fetch("/api/miniapp/me",{headers:{"X-Telegram-Init-Data":tg.initData}});const d=await r.json();if(!r.ok)throw new Error(d.error||"Не удалось загрузить профиль");payload=d;
+async function load(){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);try{const r=await fetch("/api/miniapp/me",{headers:{"X-Telegram-Init-Data":tg.initData},signal:controller.signal,cache:"no-store"});const d=await r.json();if(!r.ok)throw new Error(d.error||("Ошибка загрузки профиля ("+r.status+")"));payload=d;
 renderGame(d.game);
 renderShop(d.catalog);
 $("hello").textContent="Привет, "+(d.user.name||"коллекционер");$("avatar").textContent=(d.user.name||"N").trim().charAt(0).toUpperCase();$("balance").textContent=money(d.user.balance);$("subtitle").textContent=(d.user.title?d.user.title+" · ":"")+"Твоя коллекция и статистика";$("owned").textContent=d.stats.total;$("unique").textContent=d.stats.unique;$("achievements").textContent=d.stats.achievements;
 renderList($("collectionList"),d.collection,true);renderList($("catalogList"),d.catalog,false);
 $("profileList").innerHTML='<div class="item"><div class="details"><b>'+esc(d.user.name||"Игрок")+'</b><span>'+(d.user.username?"@"+esc(d.user.username):"Ник не указан")+'</span></div></div><div class="item"><div class="details"><b>'+money(d.user.balance)+'</b><span>Баланс</span></div></div><div class="item"><div class="details"><b>'+esc(d.user.title||"Не выбран")+'</b><span>Титул</span></div></div><div class="item"><div class="details"><b>'+esc(d.user.background||"Стандартный")+'</b><span>Фон профиля</span></div></div><div class="item"><div class="details"><b>'+d.stats.achievements+' / '+d.stats.achievementTotal+'</b><span>Открыто достижений</span></div></div>';
 $("searchCollection").addEventListener("input",()=>filter($("searchCollection"),d.collection,$("collectionList"),true));$("searchCatalog").addEventListener("input",()=>filter($("searchCatalog"),d.catalog,$("catalogList"),false));
-}catch(e){$("collectionList").innerHTML='<div class="empty error">'+esc(e.message)+'</div>';}}
+}catch(e){const message=e.name==="AbortError"?"Сервер не ответил за 15 секунд. Проверь соединение и открой NCARD заново.":(e.message||"Не удалось загрузить профиль.");$("collectionList").innerHTML='<div class="empty error">'+esc(message)+'</div>';$("subtitle").textContent=message;}finally{clearTimeout(timeout);}}
 load();
 })();
 </script></body></html>`);
   });
 
   app.get("/api/miniapp/me", async (req, res) => {
+    console.log("Mini App profile request received; initData present:", Boolean(req.get("X-Telegram-Init-Data")));
     const telegramUser = verifyInitData(req.get("X-Telegram-Init-Data"), process.env.TELEGRAM_BOT_TOKEN);
-    if (!telegramUser) return res.status(401).json({ error: "Не удалось подтвердить Telegram-профиль. Закрой и заново открой приложение." });
+    if (!telegramUser) { console.warn("Mini App initData verification failed."); return res.status(401).json({ error: "Не удалось подтвердить Telegram-профиль. Закрой и заново открой приложение." }); }
     try {
+      console.log("Mini App profile verified; loading database records.");
       if (await store.isBlocked(telegramUser.id)) return res.status(403).json({ error: "Доступ к аккаунту ограничен." });
       await store.upsertUser({
         id: telegramUser.id,
@@ -115,6 +117,7 @@ load();
       const game = await store.getGameState(telegramUser.id);
       const user = await store.getUser(telegramUser.id);
       const collectionRows = await store.getCollection(telegramUser.id);
+      console.log("Mini App profile data loaded; cards:", collectionRows.length);
       const counts = new Map();
       for (const card of collectionRows) counts.set(card.id, (counts.get(card.id) || 0) + 1);
       const collection = cards.filter(card => counts.has(card.id)).map(card => ({
