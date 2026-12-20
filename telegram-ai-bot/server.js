@@ -1091,7 +1091,7 @@ async function start() {
           if (!pending.length) break;
           for (const telegramId of pending) {
             try {
-              await bot.api.sendMessage(telegramId, "ПОЛНЫЙ ВАЙП КАРТОЧЕК\\n\\nКоллекции всех игроков обнулены. Начинается новый сезон NCARD. Баланс AM и профиль сохранены.");
+              await bot.api.sendMessage(telegramId, "ПОЛНЫЙ ВАЙП КАРТОЧЕК\n\nКоллекции всех игроков обнулены. Начинается новый сезон NCARD. Баланс AM и профиль сохранены.");
               notified++;
             } catch (error) { console.warn(`Could not notify ${telegramId}: ${error.message}`); }
             finally { await store.markWipeNoticeSent(telegramId); }
