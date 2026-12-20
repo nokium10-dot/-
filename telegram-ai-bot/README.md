@@ -23,18 +23,18 @@ Optional backup variables:
 - `GITHUB_BACKUP_BRANCH=main`
 - `OWNER_ID=7119519072`
 
-The Telegram Mini App is served at `https://ncard-bot.onrender.com/app`; it verifies Telegram `initData` on every profile request and exposes the profile, collection and catalog in a mobile-first interface. The draw button opens the bot's existing `/start draw` flow, so the existing cooldown and persistent storage remain authoritative.
+The Telegram Mini App is served at `https://ncard-bot.onrender.com/app`; it verifies Telegram `initData` on every API request. It includes the collection, catalog, profile, AM clicker, persistent upgrades, offline passive income (capped at 24 hours per claim), and an AM card shop. Click rewards, upgrades and purchases are validated and saved in PostgreSQL; the balance is shared with the Telegram bot.
 
 The backup script is run with `npm run backup`. A daily GitHub Actions workflow is included at `.github/workflows/ncard-backup.yml` (03:00 UTC) and can also be started manually. Before it can run, add these repository Actions secrets: `DATABASE_URL`, `GITHUB_BACKUP_TOKEN`, `BACKUP_ENCRYPTION_KEY`, and `TELEGRAM_BOT_TOKEN`. These are separate from Render environment variables. Never commit secret values.
 
 ## Owner
 
-Owner: @nokium, Telegram ID `71195190`. The `/nadmin` panel is available only to this account in private chat.
+Owner: @nokium, Telegram ID `7119519072`. The `/nadmin` panel is available only to this account in private chat.
 
 ## Commands
 
 - `/start` — command overview and app entry point.
-- `/app` — open the NCARD Telegram Mini App (profile, collection and catalog).
+- `/app` — open the NCARD Telegram Mini App (profile, collection, catalog, clicker, upgrades and card shop).
 - `/ncard` — draw a random phone card from the 110-model catalog; one draw per 8 minutes per user.
 - `/nakk` or plain `накк` — profile, avatar, group rank, ruble balance and collection value.
 - `/ncollection` — owned cards, duplicates included.
@@ -50,10 +50,14 @@ Owner: @nokium, Telegram ID `71195190`. The `/nadmin` panel is available only to
 
 - Duplicate cards are allowed and counted individually.
 - Collection is shared between groups; group leaderboard is scoped to the current group.
-- The profile balance is displayed in rubles as an in-game score only; it is not cash and cannot be purchased, wagered or withdrawn. T-Coins and P-Coins are not used.
+- The profile balance is AM, an in-game score only; it is not cash and cannot be purchased with real money, wagered or withdrawn. T-Coins and P-Coins are not used.
 - Achievement rewards grant rubles and unlock profile titles/backgrounds.
 - Bulk upgrade is deterministic: every 3 cards of one rarity are exchanged for 1 card of the next rarity. Any remainder is kept. There is no chance-based loss and no upgrade fee.
-- The `/ncard` cooldown is stored persistently in PostgreSQL.
+- The `/ncard` cooldown is stored persistently in PostgreSQL. Clicker upgrades and offline passive income are also stored in PostgreSQL; offline accrual is capped at 24 hours per claim.
+
+## Seasonal reset
+
+On the first startup of the version that introduces the reset, the bot performs a single database-guarded wipe of all player card copies and queues a `ПОЛНЫЙ ВАЙП КАРТОЧЕК` message for every known user. AM balances, profiles, achievements and game upgrades are preserved. Later restarts do not repeat the wipe.
 
 ## Catalog and images
 
