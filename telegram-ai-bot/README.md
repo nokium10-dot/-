@@ -21,7 +21,9 @@ Optional backup variables:
 - `GITHUB_BACKUP_OWNER=nokium10-dot`
 - `GITHUB_BACKUP_REPO=ncard-backups`
 - `GITHUB_BACKUP_BRANCH=main`
-- `OWNER_ID=71195190`
+- `OWNER_ID=7119519072`
+
+The Telegram Mini App is served at `https://ncard-bot.onrender.com/app`; it verifies Telegram `initData` on every profile request and exposes the profile, collection and catalog in a mobile-first interface. The draw button opens the bot's existing `/start draw` flow, so the existing cooldown and persistent storage remain authoritative.
 
 The backup script is run with `npm run backup`. A daily GitHub Actions workflow is included at `.github/workflows/ncard-backup.yml` (03:00 UTC) and can also be started manually. Before it can run, add these repository Actions secrets: `DATABASE_URL`, `GITHUB_BACKUP_TOKEN`, `BACKUP_ENCRYPTION_KEY`, and `TELEGRAM_BOT_TOKEN`. These are separate from Render environment variables. Never commit secret values.
 
@@ -31,7 +33,8 @@ Owner: @nokium, Telegram ID `71195190`. The `/nadmin` panel is available only to
 
 ## Commands
 
-- `/start` — command overview.
+- `/start` — command overview and app entry point.
+- `/app` — open the NCARD Telegram Mini App (profile, collection and catalog).
 - `/ncard` — draw a random phone card from the 110-model catalog; one draw per 8 minutes per user.
 - `/nakk` or plain `накк` — profile, avatar, group rank, ruble balance and collection value.
 - `/ncollection` — owned cards, duplicates included.
