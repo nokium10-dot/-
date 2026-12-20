@@ -87,6 +87,9 @@ async function init() {
       reason TEXT NOT NULL DEFAULT '',
       blocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS ncard_clicker (telegram_id BIGINT PRIMARY KEY REFERENCES ncard_users(telegram_id) ON DELETE CASCADE,power_level INTEGER NOT NULL DEFAULT 0,passive_level INTEGER NOT NULL DEFAULT 0,multiplier_level INTEGER NOT NULL DEFAULT 0,last_click_at BIGINT NOT NULL DEFAULT 0,last_claim_at BIGINT NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS ncard_system_flags (flag TEXT PRIMARY KEY,value TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+    CREATE TABLE IF NOT EXISTS ncard_wipe_notices (telegram_id BIGINT PRIMARY KEY,sent_at TIMESTAMPTZ);
     CREATE TABLE IF NOT EXISTS ncard_admin_log (
       id BIGSERIAL PRIMARY KEY,
       owner_id BIGINT NOT NULL,
@@ -542,6 +545,133 @@ async function logAdminGrant(ownerId, targetId, card) {
   );
 }
 
+
+async function getGameState(userId, now = Date.now()) {
+  if (!pool) {
+    memory.clicker ||= new Map();
+    const u = memoryUser(userId);
+    const g = memory.clicker.get(Number(userId)) || { powerLevel: 0, passiveLevel: 0, multiplierLevel: 0, lastClaimAt: now, lastClickAt: 0 };
+    const rate = g.passiveLevel * 2;
+    const earned = Math.min(86400, Math.max(0, Math.floor((now - g.lastClaimAt) / 1000))) * rate;
+    u.balance += earned; g.lastClaimAt = now; memory.clicker.set(Number(userId), g);
+    return { ...g, balance: u.balance, passiveRate: rate, clickPower: (1 + g.powerLevel) * (1 + g.multiplierLevel), earned };
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("INSERT INTO ncard_clicker(telegram_id,last_claim_at) VALUES($1,$2) ON CONFLICT(telegram_id) DO NOTHING", [String(userId), now]);
+    const q = await client.query("SELECT * FROM ncard_clicker WHERE telegram_id=$1 FOR UPDATE", [String(userId)]);
+    const g = q.rows[0], rate = Number(g.passive_level) * 2;
+    const seconds = Math.min(86400, Math.max(0, Math.floor((now - Number(g.last_claim_at)) / 1000)));
+    const earned = seconds * rate;
+    if (earned > 0) await client.query("UPDATE ncard_users SET balance=balance+$2,updated_at=NOW() WHERE telegram_id=$1", [String(userId), earned]);
+    await client.query("UPDATE ncard_clicker SET last_claim_at=$2 WHERE telegram_id=$1", [String(userId), now]);
+    const u = await client.query("SELECT balance FROM ncard_users WHERE telegram_id=$1", [String(userId)]);
+    await client.query("COMMIT");
+    return { powerLevel: Number(g.power_level), passiveLevel: Number(g.passive_level), multiplierLevel: Number(g.multiplier_level), balance: Number(u.rows[0]?.balance || 0), passiveRate: rate, clickPower: (1 + Number(g.power_level)) * (1 + Number(g.multiplier_level)), earned };
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
+}
+
+async function clickGame(userId, now = Date.now()) {
+  if (!pool) {
+    memory.clicker ||= new Map();
+    const u = memoryUser(userId);
+    const g = memory.clicker.get(Number(userId)) || { powerLevel: 0, passiveLevel: 0, multiplierLevel: 0, lastClaimAt: now, lastClickAt: 0 };
+    if (now - g.lastClickAt < 120) return { ok: false, balance: u.balance, waitMs: 120 - (now - g.lastClickAt) };
+    const earned = (1 + g.powerLevel) * (1 + g.multiplierLevel);
+    u.balance += earned; g.lastClickAt = now; memory.clicker.set(Number(userId), g);
+    return { ok: true, earned, balance: u.balance };
+  }
+  const r = await pool.query("UPDATE ncard_users u SET balance=u.balance+((1+g.power_level)*(1+g.multiplier_level)),updated_at=NOW() FROM ncard_clicker g WHERE u.telegram_id=$1 AND g.telegram_id=u.telegram_id AND g.last_click_at <= $2-120 RETURNING u.balance,(1+g.power_level)*(1+g.multiplier_level) AS earned", [String(userId), now]);
+  if (r.rowCount) {
+    await pool.query("UPDATE ncard_clicker SET last_click_at=$2 WHERE telegram_id=$1", [String(userId), now]);
+    return { ok: true, earned: Number(r.rows[0].earned), balance: Number(r.rows[0].balance) };
+  }
+  const u = await getUser(userId);
+  return { ok: false, balance: u?.balance || 0, waitMs: 120 };
+}
+
+async function upgradeGame(userId, kind) {
+  const configs = { power: { column: "power_level", base: 100, factor: 1.7 }, passive: { column: "passive_level", base: 500, factor: 1.85 }, multiplier: { column: "multiplier_level", base: 1200, factor: 2 } };
+  const cfg = configs[kind]; if (!cfg) throw new Error("Unknown upgrade.");
+  if (!pool) {
+    memory.clicker ||= new Map();
+    const u = memoryUser(userId), g = memory.clicker.get(Number(userId)) || { powerLevel: 0, passiveLevel: 0, multiplierLevel: 0, lastClaimAt: Date.now(), lastClickAt: 0 };
+    const key = kind === "power" ? "powerLevel" : kind === "passive" ? "passiveLevel" : "multiplierLevel";
+    const cost = Math.floor(cfg.base * Math.pow(cfg.factor, g[key]));
+    if (u.balance < cost) return { ok: false, balance: u.balance, cost };
+    u.balance -= cost; g[key]++; memory.clicker.set(Number(userId), g);
+    return { ok: true, balance: u.balance, level: g[key], cost };
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("INSERT INTO ncard_clicker(telegram_id,last_claim_at) VALUES($1,$2) ON CONFLICT(telegram_id) DO NOTHING", [String(userId), Date.now()]);
+    const q = await client.query("SELECT u.balance,g.power_level,g.passive_level,g.multiplier_level FROM ncard_users u JOIN ncard_clicker g USING(telegram_id) WHERE u.telegram_id=$1 FOR UPDATE OF u,g", [String(userId)]);
+    if (!q.rowCount) throw new Error("User not found.");
+    const row = q.rows[0], level = Number(row[cfg.column]), cost = Math.floor(cfg.base * Math.pow(cfg.factor, level));
+    if (Number(row.balance) < cost) { await client.query("ROLLBACK"); return { ok: false, balance: Number(row.balance), cost }; }
+    await client.query("UPDATE ncard_users SET balance=balance-$2,updated_at=NOW() WHERE telegram_id=$1", [String(userId), cost]);
+    await client.query("UPDATE ncard_clicker SET " + cfg.column + "=" + cfg.column + "+1 WHERE telegram_id=$1", [String(userId)]);
+    const updated = await client.query("SELECT balance FROM ncard_users WHERE telegram_id=$1", [String(userId)]);
+    await client.query("COMMIT");
+    return { ok: true, balance: Number(updated.rows[0].balance), level: level + 1, cost };
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
+}
+
+async function buyShopCard(userId, card, price) {
+  if (!Number.isSafeInteger(price) || price < 1) throw new Error("Invalid card price.");
+  if (!pool) {
+    const u = memoryUser(userId);
+    if (u.balance < price) return { ok: false, balance: u.balance };
+    u.balance -= price; await addCard(userId, card);
+    return { ok: true, balance: u.balance };
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const debit = await client.query("UPDATE ncard_users SET balance=balance-$2,updated_at=NOW() WHERE telegram_id=$1 AND balance >= $2 RETURNING balance", [String(userId), price]);
+    if (!debit.rowCount) {
+      const current = await client.query("SELECT balance FROM ncard_users WHERE telegram_id=$1", [String(userId)]);
+      await client.query("ROLLBACK");
+      return { ok: false, balance: Number(current.rows[0]?.balance || 0) };
+    }
+    await client.query("INSERT INTO ncard_cards(telegram_id,card_key,model,brand,rarity,value) VALUES($1,$2,$3,$4,$5,$6)", [String(userId), card.id, card.name, card.brand || "Mellstroy", card.rarity, card.value]);
+    await client.query("COMMIT");
+    return { ok: true, balance: Number(debit.rows[0].balance) };
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
+}
+
+async function runCardWipeOnce() {
+  if (!pool) throw new Error("Card wipe requires persistent PostgreSQL storage.");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("CREATE TABLE IF NOT EXISTS ncard_system_flags(flag TEXT PRIMARY KEY,value TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+    await client.query("CREATE TABLE IF NOT EXISTS ncard_wipe_notices(telegram_id BIGINT PRIMARY KEY,sent_at TIMESTAMPTZ)");
+    const exists = await client.query("SELECT 1 FROM ncard_system_flags WHERE flag='full_card_wipe_2026_12'");
+    if (exists.rowCount) { await client.query("COMMIT"); return { performed: false, recipients: 0, deleted: 0 }; }
+    await client.query("INSERT INTO ncard_wipe_notices(telegram_id) SELECT telegram_id FROM ncard_users ON CONFLICT DO NOTHING");
+    const deleted = await client.query("DELETE FROM ncard_cards");
+    await client.query("INSERT INTO ncard_system_flags(flag,value) VALUES('full_card_wipe_2026_12','completed')");
+    await client.query("COMMIT");
+    const count = await pool.query("SELECT COUNT(*)::int AS n FROM ncard_wipe_notices WHERE sent_at IS NULL");
+    return { performed: true, recipients: Number(count.rows[0].n), deleted: deleted.rowCount };
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
+}
+async function getPendingWipeNotices(limit = 100) {
+  if (!pool) return [];
+  const r = await pool.query("SELECT telegram_id FROM ncard_wipe_notices WHERE sent_at IS NULL ORDER BY telegram_id LIMIT $1", [limit]);
+  return r.rows.map(row => Number(row.telegram_id));
+}
+async function markWipeNoticeSent(userId) {
+  if (pool) await pool.query("UPDATE ncard_wipe_notices SET sent_at=NOW() WHERE telegram_id=$1", [String(userId)]);
+}
+
 async function close() {
   if (pool) await pool.end();
 }
@@ -550,6 +680,7 @@ module.exports = {
   init, upsertUser, getUser, getUserByUsername, recordGroupMember, getCooldown, claimCooldown,
   setCooldown, addCard, removeCards, getCollection, getGroupRanking, addBalance,
   awardAchievement, setProfileField, massUpgrade, isBlocked, setBlocked, setCardPhoto, getCardPhoto, setCardVideo, getCardVideo, setBalance, clearCardPhoto, getStats, logAdminGrant, close,
-  getRecentUsers, getBlockedUsers,
+  getRecentUsers, getBlockedUsers, getGameState, clickGame, upgradeGame, buyShopCard,
+  runCardWipeOnce, getPendingWipeNotices, markWipeNoticeSent,
   persistent: Boolean(pool)
 };
