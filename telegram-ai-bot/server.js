@@ -1081,6 +1081,27 @@ async function start() {
         allowed_updates: ["message", "callback_query"]
       });
       console.log("Telegram webhook configured.");
+      if (store.persistent) {
+        const wipe = await store.runCardWipeOnce();
+        if (wipe.performed) console.log(`ONE-TIME CARD WIPE completed: ${wipe.deleted} cards deleted; ${wipe.recipients} users queued.`);
+        else console.log("One-time card wipe already completed; existing collections were not changed.");
+        let notified = 0;
+        while (true) {
+          const pending = await store.getPendingWipeNotices(40);
+          if (!pending.length) break;
+          for (const telegramId of pending) {
+            try {
+              await bot.api.sendMessage(telegramId, "ПОЛНЫЙ ВАЙП КАРТОЧЕК\\n\\nКоллекции всех игроков обнулены. Начинается новый сезон NCARD. Баланс AM и профиль сохранены.");
+              notified++;
+            } catch (error) { console.warn(`Could not notify ${telegramId}: ${error.message}`); }
+            finally { await store.markWipeNoticeSent(telegramId); }
+            await new Promise(resolve => setTimeout(resolve, 45));
+          }
+        }
+        console.log(`Card wipe notices processed: ${notified}.`);
+      } else {
+        console.warn("Card wipe skipped: PostgreSQL is required for a safe one-time reset.");
+      }
     } catch (error) {
       console.error("Failed to configure Telegram webhook:", error.message);
     }
