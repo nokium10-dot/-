@@ -452,6 +452,58 @@ async function setBlocked(userId, blocked, reason = "") {
   }
 }
 
+async function getRecentUsers(limit = 10, offset = 0) {
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(Number(limit) || 10)));
+  const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+  if (!pool) {
+    return [...memory.users.values()]
+      .sort((a, b) => b.id - a.id)
+      .slice(safeOffset, safeOffset + safeLimit)
+      .map(u => ({
+        id: u.id, username: u.username, name: u.name,
+        balance: Number(u.balance || 0),
+        cardCount: memory.cards.filter(c => c.userId === u.id).length
+      }));
+  }
+  const r = await pool.query(
+    `SELECT u.telegram_id,u.username,u.display_name,u.balance,
+       (SELECT COUNT(*) FROM ncard_cards c WHERE c.telegram_id=u.telegram_id)::int AS card_count
+     FROM ncard_users u
+     ORDER BY u.updated_at DESC,u.created_at DESC
+     LIMIT $1 OFFSET $2`,
+    [safeLimit, safeOffset]
+  );
+  return r.rows.map(u => ({
+    id: Number(u.telegram_id), username: u.username, name: u.display_name,
+    balance: Number(u.balance || 0), cardCount: Number(u.card_count || 0)
+  }));
+}
+
+async function getBlockedUsers(limit = 10, offset = 0) {
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(Number(limit) || 10)));
+  const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+  if (!pool) {
+    return [...memory.blockedUsers]
+      .slice(safeOffset, safeOffset + safeLimit)
+      .map(id => {
+        const u = memory.users.get(Number(id)) || {};
+        return { id: Number(id), username: u.username || null, name: u.name || "", reason: "Заблокирован владельцем" };
+      });
+  }
+  const r = await pool.query(
+    `SELECT b.telegram_id,u.username,u.display_name,b.reason
+     FROM ncard_user_blocks b
+     LEFT JOIN ncard_users u ON u.telegram_id=b.telegram_id
+     ORDER BY b.blocked_at DESC
+     LIMIT $1 OFFSET $2`,
+    [safeLimit, safeOffset]
+  );
+  return r.rows.map(u => ({
+    id: Number(u.telegram_id), username: u.username, name: u.display_name,
+    reason: u.reason || ""
+  }));
+}
+
 async function getStats() {
   if (!pool) {
     return {
@@ -482,5 +534,6 @@ module.exports = {
   init, upsertUser, getUser, recordGroupMember, getCooldown, claimCooldown,
   setCooldown, addCard, removeCards, getCollection, getGroupRanking, addBalance,
   awardAchievement, setProfileField, massUpgrade, isBlocked, setBlocked, setCardPhoto, getCardPhoto, setCardVideo, getCardVideo, setBalance, clearCardPhoto, getStats, logAdminGrant, close,
+  getRecentUsers, getBlockedUsers,
   persistent: Boolean(pool)
 };
