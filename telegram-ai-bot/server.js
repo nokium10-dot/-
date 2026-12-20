@@ -677,6 +677,15 @@ bot.callbackQuery(/^admin:toggleblock:(\d+)$/, async (ctx) => {
   return showAdminPlayer(ctx, userId);
 });
 
+bot.callbackQuery(/^admin:supportreply:(\d+)$/, async (ctx) => {
+  if (!isOwner(ctx) || ctx.chat?.type !== "private") return ctx.answerCallbackQuery({ text: "Доступ запрещён", show_alert: true });
+  const userId = Number(ctx.match[1]);
+  adminInput.set(ctx.from.id, { type: "reply", userId });
+  await ctx.answerCallbackQuery();
+  return replaceAdminMessage(ctx, "✉️ Введи текст ответа. Сообщение будет отправлено пользователю.", 
+    new InlineKeyboard().text("Отмена", "admin:players").text("⌂ Меню", "admin:home"));
+});
+
 bot.callbackQuery(/^admin:input:(addbalance|setbalance):(\d+)$/, async (ctx) => {
   if (!isOwner(ctx) || ctx.chat?.type !== "private") return ctx.answerCallbackQuery({ text: "Доступ запрещён", show_alert: true });
   const type = ctx.match[1], userId = Number(ctx.match[2]);
@@ -741,6 +750,14 @@ bot.on("message:text", async (ctx, next) => {
       const user = await store.getUserByUsername(value);
       if (!user) return ctx.reply("Игрок с таким @ником не найден. Он должен хотя бы раз написать боту или встретиться в группе.");
       return ctx.reply("Игрок найден: @" + (user.username || "без_ника"), { reply_markup: adminPlayerKeyboard(user, await store.isBlocked(user.id)) });
+    }
+    if (state.type === "reply") {
+      await bot.api.sendMessage(state.userId, value);
+      return ctx.reply("✅ Ответ отправлен.", {
+        reply_markup: new InlineKeyboard()
+          .text("👤 Открыть игрока", "admin:user:" + state.userId)
+          .text("⌂ Меню", "admin:home")
+      });
     }
     const amount = Number(value.replace(/[ _]/g, ""));
     if (!Number.isSafeInteger(amount) || amount < (state.type === "addbalance" ? 1 : 0) || amount > 100000000000) {
@@ -1005,7 +1022,8 @@ bot.on("message", async (ctx) => {
   try {
     await ctx.api.sendMessage(
       OWNER_ID,
-      `📩 Сообщение в поддержку\nОт: ${ctx.from.first_name || "пользователь"} ${ctx.from.username ? "(@" + ctx.from.username + ")" : ""}\nID: ${ctx.from.id}\nОтвет: /nreply ${ctx.from.id} текст`
+      `📩 Сообщение в поддержку\nОт: ${ctx.from.first_name || "пользователь"} ${ctx.from.username ? "(@" + ctx.from.username + ")" : ""}\nНажми кнопку ниже, чтобы ответить без ввода ID.`,
+      { reply_markup: new InlineKeyboard().text("✉️ Ответить", "admin:supportreply:" + ctx.from.id) }
     );
     await ctx.api.forwardMessage(OWNER_ID, ctx.chat.id, ctx.message.message_id);
     await ctx.reply("Сообщение передано владельцу бота.");
