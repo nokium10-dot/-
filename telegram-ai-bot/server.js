@@ -465,6 +465,19 @@ bot.callbackQuery(/^equip:(title|background):(none|[a-z0-9_]+)$/, async (ctx) =>
 
 const adminInput = new Map();
 
+function adminCatalogKeyboard(offset = 0) {
+  const pageSize = 6;
+  const start = Math.max(0, Math.floor(offset / pageSize) * pageSize);
+  const keyboard = new InlineKeyboard();
+  CARDS.slice(start, start + pageSize).forEach((card, i) => {
+    const index = start + i;
+    keyboard.text((RARITIES[card.rarity]?.color || "🎴") + " " + card.name, "admin:card:" + index + ":" + start).row();
+  });
+  if (start > 0) keyboard.text("⬅️ Назад", "admin:catalogpage:" + Math.max(0, start - pageSize));
+  if (start + pageSize < CARDS.length) keyboard.text("Вперёд ➡️", "admin:catalogpage:" + (start + pageSize));
+  keyboard.row().text("⌂ Главное меню", "admin:home");
+  return keyboard;
+}
 function adminKeyboard() {
   return new InlineKeyboard()
     .text("📊 Статистика", "admin:stats").text("👥 Игроки", "admin:players").row()
@@ -560,7 +573,10 @@ bot.callbackQuery(/^admin:(stats|catalog|system|internet|blockhelp|media|players
   if (action === "catalog") {
     const counts = Object.entries(CARDS.reduce((a, card) => (a[card.rarity]=(a[card.rarity]||0)+1,a), {}))
       .map(([r,n]) => r + ": " + n).join("\n");
-    return replaceAdminMessage(ctx, "🎴 Каталог MEMCARD\nВсего карточек: " + CARDS.length + "\n\n" + counts, adminKeyboard());
+    return replaceAdminMessage(ctx, "🎴 Каталог MEMCARD\nВсего карточек: " + CARDS.length +
+      "\nСтраница 1 из " + Math.ceil(CARDS.length / 6) + "\n\n" + counts +
+      "\n\nНажми на карточку, чтобы открыть подробности и проверить её видео.",
+      adminCatalogKeyboard(0));
   }
   if (action === "media") {
     let connected = 0;
