@@ -1066,6 +1066,7 @@ async function start() {
       await bot.init();
       console.log(`MEMCARD bot initialized: @${bot.botInfo.username}`);
       await bot.api.setMyCommands([
+        { command: "app", description: "Открыть NCARD Mini App" },
         { command: "ncard", description: "Получить карточку (кулдаун 8 минут)" },
         { command: "nakk", description: "Мой профиль" },
         { command: "ncollection", description: "Моя коллекция" },
