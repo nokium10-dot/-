@@ -26,7 +26,7 @@ const headers = {
 
 async function notify(message) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  const ownerId = process.env.OWNER_ID || "71195190";
+  const ownerId = process.env.OWNER_ID || "7119519072";
   if (!token) return;
   try {
     await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
