@@ -576,7 +576,7 @@ bot.callbackQuery("admin:home", async (ctx) => {
   }
 });
 
-bot.callbackQuery(/^admin:(recent|blocked):(\\d+)$/, async (ctx) => {
+bot.callbackQuery(/^admin:(recent|blocked):(\d+)$/, async (ctx) => {
   if (!isOwner(ctx) || ctx.chat?.type !== "private") {
     await ctx.answerCallbackQuery({ text: "Доступ запрещён", show_alert: true });
     return;
@@ -586,19 +586,19 @@ bot.callbackQuery(/^admin:(recent|blocked):(\\d+)$/, async (ctx) => {
   const items = kind === "recent"
     ? await store.getRecentUsers(10, offset)
     : await store.getBlockedUsers(10, offset);
-  const total = kind === "recent" ? (await store.getStats()).users : (await store.getBlockedUsers(100000, 0)).length;
+  const total = kind === "recent" ? (await store.getStats()).users : offset + items.length + (items.length === 10 ? 1 : 0);
   await ctx.answerCallbackQuery();
   const title = kind === "recent" ? "👥 Последние игроки" : "🚫 Заблокированные игроки";
   const body = items.length
     ? items.map((u, i) => (offset + i + 1) + ". " + (u.name || "Без имени") +
-        (u.username ? " · @" + u.username : "") + "\\nID: " + u.id +
-        (kind === "recent" ? "\\n💰 " + money(u.balance) + " · 🎴 " + u.cardCount : "\\nПричина: " + (u.reason || "не указана"))).join("\\n\\n")
+        (u.username ? " · @" + u.username : "") + "\nID: " + u.id +
+        (kind === "recent" ? "\n💰 " + money(u.balance) + " · 🎴 " + u.cardCount : "\nПричина: " + (u.reason || "не указана"))).join("\n\n")
     : "В этом списке пока нет записей.";
-  await ctx.reply(title + "\\nСтраница с " + (offset + 1) + " по " + (offset + items.length) + "\\n\\n" + body,
+  await ctx.reply(title + "\nСтраница с " + (offset + 1) + " по " + (offset + items.length) + "\n\n" + body,
     { reply_markup: adminPageKeyboard(items, kind, offset, total) });
 });
 
-bot.callbackQuery(/^admin:user:(\\d+)$/, async (ctx) => {
+bot.callbackQuery(/^admin:user:(\d+)$/, async (ctx) => {
   if (!isOwner(ctx) || ctx.chat?.type !== "private") {
     await ctx.answerCallbackQuery({ text: "Доступ запрещён", show_alert: true });
     return;
@@ -611,12 +611,12 @@ bot.callbackQuery(/^admin:user:(\\d+)$/, async (ctx) => {
   }
   const collection = await store.getCollection(userId);
   const blocked = await store.isBlocked(userId);
-  const text = "👤 Карточка игрока\\n" +
-    "Имя: " + (user.name || "не указано") + "\\n" +
-    "Username: " + (user.username ? "@" + user.username : "не указан") + "\\n" +
-    "Telegram ID: " + userId + "\\n" +
-    "Баланс: " + money(user.balance) + "\\n" +
-    "Карточек: " + collection.length + "\\n" +
+  const text = "👤 Карточка игрока\n" +
+    "Имя: " + (user.name || "не указано") + "\n" +
+    "Username: " + (user.username ? "@" + user.username : "не указан") + "\n" +
+    "Telegram ID: " + userId + "\n" +
+    "Баланс: " + money(user.balance) + "\n" +
+    "Карточек: " + collection.length + "\n" +
     "Статус: " + (blocked ? "🚫 заблокирован" : "✅ активен");
   const keyboard = new InlineKeyboard()
     .text("🎴 Показать коллекцию", "admin:usercards:" + userId).row()
@@ -626,7 +626,7 @@ bot.callbackQuery(/^admin:user:(\\d+)$/, async (ctx) => {
   await ctx.reply(text, { reply_markup: keyboard });
 });
 
-bot.callbackQuery(/^admin:usercards:(\\d+)$/, async (ctx) => {
+bot.callbackQuery(/^admin:usercards:(\d+)$/, async (ctx) => {
   if (!isOwner(ctx) || ctx.chat?.type !== "private") {
     await ctx.answerCallbackQuery({ text: "Доступ запрещён", show_alert: true });
     return;
@@ -635,13 +635,13 @@ bot.callbackQuery(/^admin:usercards:(\\d+)$/, async (ctx) => {
   const cards = await store.getCollection(userId);
   await ctx.answerCallbackQuery();
   const lines = cards.slice(0, 30).map((card, i) => (i + 1) + ". " + card.name + " · " + card.rarity);
-  await ctx.reply("🎴 Коллекция игрока " + userId + "\\nВсего: " + cards.length + "\\n\\n" +
-    (lines.join("\\n") || "Коллекция пуста."), {
+  await ctx.reply("🎴 Коллекция игрока " + userId + "\nВсего: " + cards.length + "\n\n" +
+    (lines.join("\n") || "Коллекция пуста."), {
       reply_markup: new InlineKeyboard().text("⬅️ К игрокам", "admin:recent:0").text("⌂ Меню", "admin:home")
     });
 });
 
-bot.callbackQuery(/^admin:toggleblock:(\\d+)$/, async (ctx) => {
+bot.callbackQuery(/^admin:toggleblock:(\d+)$/, async (ctx) => {
   if (!isOwner(ctx) || ctx.chat?.type !== "private") {
     await ctx.answerCallbackQuery({ text: "Доступ запрещён", show_alert: true });
     return;
@@ -659,9 +659,9 @@ bot.callbackQuery(/^admin:toggleblock:(\\d+)$/, async (ctx) => {
   const keyboard = new InlineKeyboard()
     .text(blocked ? "🚫 Заблокировать" : "🔓 Разблокировать", "admin:toggleblock:" + userId).row()
     .text("⬅️ К игрокам", "admin:players").text("⌂ Меню", "admin:home");
-  await ctx.reply("👤 Игрок " + userId + "\\n" + (user?.name || "Без имени") +
-    "\\nБаланс: " + money(user?.balance) + "\\nКарточек: " + collection.length +
-    "\\nСтатус: " + (blocked ? "✅ активен" : "🚫 заблокирован"), { reply_markup: keyboard });
+  await ctx.reply("👤 Игрок " + userId + "\n" + (user?.name || "Без имени") +
+    "\nБаланс: " + money(user?.balance) + "\nКарточек: " + collection.length +
+    "\nСтатус: " + (blocked ? "✅ активен" : "🚫 заблокирован"), { reply_markup: keyboard });
 });
 
 bot.on("message:photo", async (ctx, next) => {
