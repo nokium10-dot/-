@@ -583,11 +583,11 @@ async function clickGame(userId, now = Date.now()) {
     u.balance += earned; g.lastClickAt = now; memory.clicker.set(Number(userId), g);
     return { ok: true, earned, balance: u.balance };
   }
-  const r = await pool.query("UPDATE ncard_users u SET balance=u.balance+((1+g.power_level)*(1+g.multiplier_level)),updated_at=NOW() FROM ncard_clicker g WHERE u.telegram_id=$1 AND g.telegram_id=u.telegram_id AND g.last_click_at <= $2-120 RETURNING u.balance,(1+g.power_level)*(1+g.multiplier_level) AS earned", [String(userId), now]);
-  if (r.rowCount) {
-    await pool.query("UPDATE ncard_clicker SET last_click_at=$2 WHERE telegram_id=$1", [String(userId), now]);
-    return { ok: true, earned: Number(r.rows[0].earned), balance: Number(r.rows[0].balance) };
-  }
+  const r = await pool.query(
+    "WITH gate AS (UPDATE ncard_clicker SET last_click_at=$2 WHERE telegram_id=$1 AND last_click_at <= $2-120 RETURNING power_level,multiplier_level), payout AS (UPDATE ncard_users SET balance=balance+(SELECT (1+power_level)*(1+multiplier_level) FROM gate),updated_at=NOW() WHERE telegram_id=$1 AND EXISTS(SELECT 1 FROM gate) RETURNING balance) SELECT payout.balance,(1+gate.power_level)*(1+gate.multiplier_level) AS earned FROM payout CROSS JOIN gate",
+    [String(userId), now]
+  );
+  if (r.rowCount) return { ok: true, earned: Number(r.rows[0].earned), balance: Number(r.rows[0].balance) };
   const u = await getUser(userId);
   return { ok: false, balance: u?.balance || 0, waitMs: 120 };
 }
