@@ -608,6 +608,45 @@ bot.callbackQuery(/^admin:(stats|catalog|system|internet|blockhelp|media|players
   if (action === "blockhelp") return replaceAdminMessage(ctx, "🚫 Блокировки\nОткрой «Игроки» → найди игрока по @нику → нажми «Заблокировать» или «Разблокировать».", adminPlayersKeyboard());
 });
 
+bot.callbackQuery(/^admin:catalogpage:(\d+)$/, async (ctx) => {
+  if (!isOwner(ctx) || ctx.chat?.type !== "private") return ctx.answerCallbackQuery({ text: "Доступ запрещён", show_alert: true });
+  const pageSize = 6;
+  const offset = Math.max(0, Math.floor(Number(ctx.match[1]) / pageSize) * pageSize);
+  const page = Math.floor(offset / pageSize) + 1;
+  await ctx.answerCallbackQuery();
+  return replaceAdminMessage(ctx, "🎴 Каталог MEMCARD\nСтраница " + page + " из " +
+    Math.ceil(CARDS.length / pageSize) + "\nВыбери карточку для просмотра:", adminCatalogKeyboard(offset));
+});
+
+bot.callbackQuery(/^admin:card:(\d+):(\d+)$/, async (ctx) => {
+  if (!isOwner(ctx) || ctx.chat?.type !== "private") return ctx.answerCallbackQuery({ text: "Доступ запрещён", show_alert: true });
+  const index = Number(ctx.match[1]), offset = Number(ctx.match[2]);
+  const card = CARDS[index];
+  if (!card) return ctx.answerCallbackQuery({ text: "Карточка не найдена", show_alert: true });
+  const videoId = await store.getCardVideo(card.id);
+  const keyboard = new InlineKeyboard();
+  if (videoId) keyboard.text("▶️ Проверить видео", "admin:cardpreview:" + index).row();
+  keyboard.text("⬅️ Назад к каталогу", "admin:catalogpage:" + offset).text("⌂ Меню", "admin:home");
+  await ctx.answerCallbackQuery();
+  return replaceAdminMessage(ctx,
+    "🎴 " + card.name + "\nID: " + card.id +
+    "\nРедкость: " + card.rarity +
+    "\nСтоимость: " + money(card.value) +
+    "\nВидео: " + (videoId ? "подключено" : "не подключено") +
+    "\nИсточник: " + card.sourceFile,
+    keyboard);
+});
+
+bot.callbackQuery(/^admin:cardpreview:(\d+)$/, async (ctx) => {
+  if (!isOwner(ctx) || ctx.chat?.type !== "private") return ctx.answerCallbackQuery({ text: "Доступ запрещён", show_alert: true });
+  const card = CARDS[Number(ctx.match[1])];
+  if (!card) return ctx.answerCallbackQuery({ text: "Карточка не найдена", show_alert: true });
+  const videoId = await store.getCardVideo(card.id);
+  if (!videoId) return ctx.answerCallbackQuery({ text: "Видео ещё не подключено", show_alert: true });
+  await ctx.answerCallbackQuery();
+  return ctx.replyWithVideo(videoId, { supports_streaming: true, caption: "🎞 " + card.name + " · " + card.rarity });
+});
+
 bot.callbackQuery(/^admin:(recent|blocked):(\d+)$/, async (ctx) => {
   if (!isOwner(ctx) || ctx.chat?.type !== "private") return ctx.answerCallbackQuery({ text: "Доступ запрещён", show_alert: true });
   const kind = ctx.match[1], offset = Math.max(0, Number(ctx.match[2]) || 0);
