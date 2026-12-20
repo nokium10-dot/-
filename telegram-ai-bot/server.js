@@ -59,6 +59,7 @@ const ACHIEVEMENTS = {
 const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
 const app = express();
 app.use(express.json({ limit: "1mb" }));
+require("./miniapp")(app, bot, store, CARDS, RARITIES);
 
 function isOwner(ctx) {
   return Boolean(ctx.from && Number(ctx.from.id) === OWNER_ID);
@@ -229,6 +230,7 @@ bot.use(async (ctx, next) => {
 });
 
 bot.command("start", async (ctx) => {
+  if (String(ctx.match || "").trim() === "draw") return giveCard(ctx);
   await ctx.reply(
     "Добро пожаловать в MEMCARD!\n\n" +
     "🎴 /ncard — получить карточку (кулдаун 8 минут)\n" +
