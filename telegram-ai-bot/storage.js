@@ -130,6 +130,22 @@ function mapUser(u) {
   };
 }
 
+async function getUserByUsername(username) {
+  const clean = String(username || "").trim().replace(/^@/, "").toLowerCase();
+  if (!clean) return null;
+  if (!pool) {
+    for (const user of memory.users.values()) {
+      if (String(user.username || "").toLowerCase() === clean) return { ...user };
+    }
+    return null;
+  }
+  const r = await pool.query(
+    "SELECT telegram_id,username,display_name,balance,achievements,profile_views,title,profile_background FROM ncard_users WHERE LOWER(username)=LOWER($1) LIMIT 1",
+    [clean]
+  );
+  return mapUser(r.rows[0]);
+}
+
 async function getUser(userId) {
   if (!pool) return { ...memoryUser(userId) };
   const r = await pool.query(
@@ -531,7 +547,7 @@ async function close() {
 }
 
 module.exports = {
-  init, upsertUser, getUser, recordGroupMember, getCooldown, claimCooldown,
+  init, upsertUser, getUser, getUserByUsername, recordGroupMember, getCooldown, claimCooldown,
   setCooldown, addCard, removeCards, getCollection, getGroupRanking, addBalance,
   awardAchievement, setProfileField, massUpgrade, isBlocked, setBlocked, setCardPhoto, getCardPhoto, setCardVideo, getCardVideo, setBalance, clearCardPhoto, getStats, logAdminGrant, close,
   getRecentUsers, getBlockedUsers,
