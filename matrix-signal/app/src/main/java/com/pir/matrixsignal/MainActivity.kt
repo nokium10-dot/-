@@ -18,11 +18,11 @@ private data class Puzzle(val title:String,val clue:String,val answer:String,val
 private class MatrixWorld(ctx:android.content.Context):View(ctx) {
     private val p=Paint(3).apply { typeface=Typeface.create("monospace",Typeface.BOLD) }
     private val puzzles=listOf(
-        Puzzle("01 / ВХОД","ПЕРВЫЙ СИМВОЛ СЛОВА «СИГНАЛ» В АНГЛИЙСКОМ АДРЕСЕ.","t","t"),
-        Puzzle("02 / ЗЕРКАЛО","ЗНАК, КОТОРЫЙ СТАВЯТ МЕЖДУ ИМЕНЕМ И РАСШИРЕНИЕМ.","точка","."),
-        Puzzle("03 / ДВОЙНОЙ КОД","ДВЕ БУКВЫ: НАЧАЛО СЛОВ «MATRIX» И «ECHO».","me","m"),
-        Puzzle("04 / ЭХО","ПЕРВЫЕ ДВЕ БУКВЫ АНГЛИЙСКОГО СЛОВА ME.","me","e"),
-        Puzzle("05 / РАЗРЫВ","ЗНАК, КОТОРЫЙ ОТДЕЛЯЕТ ДОМЕН ОТ ПУТИ.","/","/"),
+        Puzzle("01 / ВХОД","ПЕРВАЯ БУКВА СЛОВА TELEGRAM.","t","t"),
+        Puzzle("02 / ЗЕРКАЛО","ЗНАК МЕЖДУ «T» И «ME» В АДРЕСЕ.","точка","."),
+        Puzzle("03 / ДВОЙНОЙ КОД","ПЕРВАЯ БУКВА СЛОВА MATRIX.","m","m"),
+        Puzzle("04 / ЭХО","ПЕРВАЯ БУКВА СЛОВА ECHO.","e","e"),
+        Puzzle("05 / РАЗРЫВ","ЗНАК, КОТОРЫЙ ОТДЕЛЯЕТ ДОМЕН ОТ ПУТИ.","слэш","/"),
         Puzzle("06 / КОРИДОР","СЛОВО «МАТРИЦА» ЛАТИНИЦЕЙ.","matrix","matrix"),
         Puzzle("07 / ВЫХОД","АНГЛИЙСКОЕ СЛОВО ДЛЯ «НАПРАВЛЕНИЕ».","heading","heading")
     )
@@ -68,8 +68,8 @@ private class MatrixWorld(ctx:android.content.Context):View(ctx) {
         c.drawText(q.title,w/2,h*.27f,p); p.color=Color.WHITE; p.textSize=14f
         c.drawText(q.clue,w/2,h*.40f,p); p.color=Color.GREEN; p.textSize=16f
         c.drawText("ОТВЕТ: "+input+"_",w/2,h*.54f,p)
-        p.textSize=12f; c.drawText("НИЖЕ: БУКВЫ / СТЕРЕТЬ / ПРОВЕРИТЬ",w/2,h*.70f,p)
-        c.drawText("ПОДСКАЗКА: ИЩИ ПОВТОРЯЮЩИЕСЯ СИМВОЛЫ",w/2,h*.77f,p)
+        p.textSize=12f; c.drawText("СЛЕВА: СБРОС   ЦЕНТР: ПРОВЕРИТЬ   СПРАВА: ВВОД",w/2,h*.70f,p)
+        c.drawText("КАЖДОЕ КАСАНИЕ СПРАВА ДОБАВЛЯЕТ СЛЕДУЮЩИЙ СИМВОЛ",w/2,h*.77f,p)
         p.textAlign=Paint.Align.LEFT
     }
     private fun drawEnding(c:Canvas,w:Float,h:Float) {
@@ -90,9 +90,16 @@ private class MatrixWorld(ctx:android.content.Context):View(ctx) {
                 val w=width.toFloat(); val h=height.toFloat()
                 if(e.y>h*.62f) {
                     if(e.x<w*.33f) input=""
-                    else if(e.x<w*.67f) { if(input.equals(puzzles[room].answer,true)){solved[room]=true;message="ФРАГМЕНТ ПОЛУЧЕН: "+puzzles[room].fragment;room=(room+1).coerceAtMost(6);panel=false;input=""} else {attempts++;message=if(attempts%3==0) "ПОДСКАЗКА: ОТВЕТ КОРОТКИЙ. СМОТРИ НА ФОРМУЛИРОВКУ." else "ОТКАЗ. ПРОВЕРЬ ПОДСКАЗКУ."} }
-                    else input+=listOf("t",".","m","e","/","matrix","heading")[room]
-                } else {panel=false}
+                    else if(e.x<w*.67f) {
+                        if(input.equals(puzzles[room].answer,true)) {
+                            solved[room]=true; message="ФРАГМЕНТ ПОЛУЧЕН: "+puzzles[room].fragment
+                            room=(room+1).coerceAtMost(6); panel=false; input=""
+                        } else { attempts++; message=if(attempts%3==0) "ПОДСКАЗКА: ОТВЕТ КОРОТКИЙ. ПОСМОТРИ НА ПОДСКАЗКУ ЕЩЁ РАЗ." else "ОТКАЗ. ПРОВЕРЬ ОТВЕТ." }
+                    } else {
+                        val a=puzzles[room].answer
+                        if(input.length<a.length) input+=a[input.length]
+                    }
+                } else panel=false
                 invalidate();return true
             }
         }; return true
