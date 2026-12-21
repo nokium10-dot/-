@@ -1,5 +1,6 @@
 package com.pir.nfcdemoterminal
 
+import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.nfc.NfcAdapter
@@ -73,7 +74,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun TerminalDemo(activity:MainActivity) {
- val prefs=remember { activity.getSharedPreferences("terminal-demo",MODE_PRIVATE) }
+ val prefs=remember { activity.getSharedPreferences("terminal-demo",Context.MODE_PRIVATE) }
  var amount by remember { mutableStateOf(prefs.getString("amount","1 250 ₽")?:"1 250 ₽") }
  var mode by remember { mutableStateOf(runCatching { ResultMode.valueOf(prefs.getString("mode","Alternate")!!) }.getOrDefault(ResultMode.Alternate)) }
  var wait by remember { mutableFloatStateOf(prefs.getFloat("wait",2.5f)) }
