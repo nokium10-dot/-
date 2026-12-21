@@ -137,7 +137,7 @@ class MainActivity : Activity() {
         val answer = EditText(this).apply {
             hint = "Введи ответ вручную"
             textSize = 17f
-            singleLine = true
+            setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
         val hintButton = Button(this).apply {
