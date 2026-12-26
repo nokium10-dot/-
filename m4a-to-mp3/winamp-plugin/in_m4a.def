@@ -1,0 +1,4 @@
+; Export name must remain undecorated for Winamp GetProcAddress.
+LIBRARY in_m4a
+EXPORTS
+    winampGetInModule2
