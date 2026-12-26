@@ -42,10 +42,34 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\Конвертер м4а в мп3
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\Конвертер м4а в мп3.exe"; Tasks: desktopicon
 
 [Run]
+Filename: "{sys}\wusa.exe"; Parameters: """{tmp}\Windows6.1-KB2999226-x86.msu"" /quiet /norestart"; StatusMsg: "Подготовка компонентов Windows 7…"; Flags: waituntilterminated runhidden; Check: NeedsWin7Ucrt and not IsWin64
+Filename: "{sys}\wusa.exe"; Parameters: """{tmp}\Windows6.1-KB2999226-x64.msu"" /quiet /norestart"; StatusMsg: "Подготовка компонентов Windows 7…"; Flags: waituntilterminated runhidden; Check: NeedsWin7Ucrt and IsWin64
 Filename: "{tmp}\dotNetFx40_Full_x86_x64.exe"; Parameters: "/q /norestart"; StatusMsg: "Установка Microsoft .NET Framework 4…"; Flags: waituntilterminated; Check: not IsDotNet4Installed
 Filename: "{app}\Конвертер м4а в мп3.exe"; Description: "Запустить {#MyAppName}"; Flags: postinstall nowait skipifsilent
 
 [Code]
+function IsWindows7: Boolean;
+var
+  ProductName: String;
+begin
+  Result := RegQueryStringValue(HKLM,
+    'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'ProductName', ProductName)
+    and (Pos('Windows 7', ProductName) > 0);
+end;
+
+function NeedsWin7Ucrt: Boolean;
+begin
+  if not IsWindows7 then
+  begin
+    Result := False;
+    exit;
+  end;
+  if IsWin64 then
+    Result := not FileExists(ExpandConstant('{syswow64}\ucrtbase.dll'))
+  else
+    Result := not FileExists(ExpandConstant('{sys}\ucrtbase.dll'));
+end;
+
 function IsDotNet4Installed: Boolean;
 var
   InstallValue: Cardinal;
