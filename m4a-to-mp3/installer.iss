@@ -11,7 +11,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\Конвертер м4а в мп3
 DefaultGroupName={#MyAppName}
 OutputDir=..\output
-OutputBaseFilename=Конвертер-м4а-в-мп3-Setup
+OutputBaseFilename=M4A-to-MP3-Setup
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
@@ -33,8 +33,6 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 Source: "bin\Release\Конвертер м4а в мп3.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\Release\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "ucrt\Windows6.1-KB2999226-x86.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWin7Ucrt and not IsWin64
-Source: "ucrt\Windows6.1-KB2999226-x64.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWin7Ucrt and IsWin64
 Source: "redist\NDP48-x86-x64-AllOS-ENU.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsDotNet48Installed
 
 [Icons]
@@ -42,8 +40,6 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\Конвертер м4а в мп3
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\Конвертер м4а в мп3.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{sys}\wusa.exe"; Parameters: """{tmp}\Windows6.1-KB2999226-x86.msu"" /quiet /norestart"; StatusMsg: "Подготовка компонентов Windows 7…"; Flags: waituntilterminated runhidden; Check: NeedsWin7Ucrt and not IsWin64
-Filename: "{sys}\wusa.exe"; Parameters: """{tmp}\Windows6.1-KB2999226-x64.msu"" /quiet /norestart"; StatusMsg: "Подготовка компонентов Windows 7…"; Flags: waituntilterminated runhidden; Check: NeedsWin7Ucrt and IsWin64
 Filename: "{tmp}\NDP48-x86-x64-AllOS-ENU.exe"; Parameters: "/q /norestart"; StatusMsg: "Установка Microsoft .NET Framework 4.8…"; Flags: waituntilterminated; Check: not IsDotNet48Installed
 Filename: "{app}\Конвертер м4а в мп3.exe"; Description: "Запустить {#MyAppName}"; Flags: postinstall nowait skipifsilent
 
