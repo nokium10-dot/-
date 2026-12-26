@@ -6,7 +6,7 @@
 - Множественный выбор M4A через системный выбор файлов.
 - Сканирование выбранной папки, включая вложенные каталоги.
 - Неограниченная локальная очередь, восстановление после перезапуска.
-- MP3 320 / 256 / 192 / 128 кбит/с.
+- MP3 320 / 256 / 192 / 128 кбит/с и автоматический подбор битрейта по исходному аудиопотоку.
 - По умолчанию сохраняет файлы в общую память телефона: Download/Конвертер м4а в мп3.
 - На Android 10+ использует MediaStore; на Android 7–9 создаёт такую же папку в общей Download с разрешением на запись.
 - Можно выбрать альтернативную папку через системный Android-пикер.
@@ -14,7 +14,7 @@
 - Фоновая пакетная конвертация через WorkManager с уведомлением.
 - Параллельная обработка: не более 75% доступных приложению логических CPU-ядер, по одному FFmpeg-потоку на файл.
 - Полоса прогресса в реальном времени на основе статистики FFmpeg, обработанное количество, примерное оставшееся время и число активных задач.
-- Сохранение очереди, статусов, битрейта и папки результата.
+- Сохранение очереди, статусов, выбранного режима качества и папки результата.
 - FFmpeg с AAC/M4A decoder и libmp3lame encoder.
 - Исходные файлы не изменяются; аудио не отправляется на сервер.
 
@@ -40,6 +40,12 @@ Android 7.0 (API 24) и новее. Пакет FFmpegKit Maintained audio 8.1.9 
 - In-app GitHub release checker, APK download, and Android package installer handoff.
 - The updater uses HTTPS GitHub releases and only considers tags with the `android-v` prefix.
 
+
+## Android 1.3.0
+- MP3 quality selection moved from Settings to an interactive card on the home screen.
+- Animated Material 3 Expressive quality picker expands from the center with a moving blur transition over the screen.
+- Automatic mode probes each M4A audio stream and selects a practical 128/192/256/320 kbps MP3 preset; lossless sources use 320 kbps and missing bitrate metadata falls back to 192 kbps.
+- Added unit tests for automatic bitrate mapping and lossless/unknown-source handling.
 
 ## Android 1.2.0
 - Direct output to the phone's Download folder or internal-storage root with Android's All files access special permission on Android 11+.
