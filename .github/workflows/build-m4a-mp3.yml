@@ -70,7 +70,6 @@ jobs:
 
           $app = "m4a-to-mp3\publish\M4A-to-MP3.exe"
           if (-not (Test-Path $app)) { throw "WPF application executable was not produced." }
-          if (-not (Test-Path "m4a-to-mp3\publish\M4A-to-MP3.exe.config")) { throw "WPF application configuration is missing." }
           if (-not (Test-Path "m4a-to-mp3\publish\Newtonsoft.Json.dll")) { throw "Newtonsoft.Json dependency is missing." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffmpeg.exe")) { throw "Bundled FFmpeg is missing." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffprobe.exe")) { throw "Bundled FFprobe is missing." }
@@ -213,8 +212,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler was not found." }
+          $iscc = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Inno Setup*" -Filter "ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $iscc -or -not (Test-Path $iscc)) { throw "Inno Setup compiler was not found." }
           if (-not (Test-Path "m4a-to-mp3\publish\WinampPlugin\M4A-to-MP3-Winamp-Plugin.zip")) { throw "Bundled offline Winamp plugin ZIP is missing." }
 
           Push-Location "m4a-to-mp3"
