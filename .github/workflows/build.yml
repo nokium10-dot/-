@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'app/**'
+      - 'editor/**'
       - 'pip/**'
       - 'phonelife/**'
       - 'build.gradle'
@@ -100,6 +101,7 @@ jobs:
             pip/build/outputs/apk/debug/pip-debug.apk
             phonelife/build/outputs/apk/release/phonelife-release.apk
             phonelife/build/outputs/apk/debug/phonelife-debug.apk
+            editor/build/outputs/apk/debug/editor-debug.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -136,6 +138,7 @@ jobs:
             dist/MatrixWall-Pro.apk
             dist/Pip-KeyPet.apk
             dist/PHONE-LIFE-3D.apk
+            dist/PIR-Editor.apk
           overwrite_files: true
           fail_on_unmatched_files: true
           token: ${{ github.token }}
