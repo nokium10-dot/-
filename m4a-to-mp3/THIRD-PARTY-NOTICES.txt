@@ -2,13 +2,13 @@
 
 Приложение использует FFmpeg для декодирования аудио и создания MP3.
 
-FFmpeg:
+FFmpeg 6.0:
 - Проект: https://ffmpeg.org/
-- Код версии 7.1: https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz
-- Исходники сборки Windows x86: https://github.com/defisym/FFmpeg-Builds-Win32
-- Лицензия сборки: GNU General Public License, версия 3 (GPLv3).
-- Текст лицензии: https://www.gnu.org/licenses/gpl-3.0.txt
+- Исходный код FFmpeg 6.0: https://ffmpeg.org/releases/ffmpeg-6.0.tar.xz
+- Исходники Windows x86-сборки и конфигурация сборки: https://github.com/sudo-nautilus/FFmpeg-Builds-Win32
+- В приложении используется статическая GPL-сборка FFmpeg.
+- Текст GNU GPL версии 3: https://www.gnu.org/licenses/gpl-3.0.txt
 
-В установщик включается отдельный исполняемый файл ffmpeg.exe. FFmpeg является сторонним проектом и не изменён в этом приложении.
+В установщик включается отдельный исполняемый файл ffmpeg.exe. FFmpeg — сторонний проект, его исходный код не изменён этим приложением.
 
-Для получения исходного кода FFmpeg используйте официальный архив по ссылке выше.
+Программа не загружает пользовательские аудиофайлы в интернет: конвертация выполняется локально на компьютере.
