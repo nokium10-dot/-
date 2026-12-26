@@ -80,6 +80,6 @@ public sealed class AppState
 
 public static class AppVersion
 {
-    public const string Current = "2.0.0";
+    public const string Current = "2.0.1";
     public static Version Parsed => Version.Parse(Current);
 }
