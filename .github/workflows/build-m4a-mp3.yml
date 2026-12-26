@@ -77,7 +77,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "m4a-to-mp3\winamp-plugin\dist\x86" | Out-Null
           Push-Location "m4a-to-mp3\winamp-plugin"
           try {
-            cl /nologo /std:c++17 /EHsc /O2 /MT /LD "in_m4a.cpp" /link /DEF:"in_m4a.def" /OUT:"dist\x86\in_m4a.dll"
+            cl /nologo /std:c++17 /EHsc /O2 /MT /LD /DWINAMP_LEGACY_ANSI=1 "in_m4a.cpp" /link /DEF:"in_m4a.def" /OUT:"dist\x86\in_m4a.dll"
             if ($LASTEXITCODE -ne 0) { throw "Winamp x86 plugin compilation failed." }
           }
           finally { Pop-Location }
@@ -126,7 +126,7 @@ jobs:
           @"
           M4A Input for Winamp — pirtech
           =================================
-          Original Winamp Input plugin. Supports .m4a (AAC and ALAC) through FFmpeg.
+          Original Winamp Input plugin. Supports .m4a (AAC and ALAC) through FFmpeg.\n          x86 DLL uses the legacy ANSI ABI for Winamp 2.x/5.05; x64 DLL uses Unicode ABI for newer players.
           Features: duration probe, seek, pause/resume, stereo 16-bit PCM at 44.1 kHz.
           x86 modern Winamp: Unicode Input API; x86-ansi: classic Winamp 5.05 API.
           x64: Unicode Input API.
@@ -140,7 +140,7 @@ jobs:
           4. Copy in_m4a_ffmpeg.exe and in_m4a_ffprobe.exe next to in_m4a.dll.
           5. Start Winamp and play a .m4a file.
 
-          The x64 FFmpeg helper also works with 32-bit Winamp on 64-bit Windows.
+          The x64 FFmpeg helper also works with 32-bit Winamp on 64-bit Windows. The x86 DLL is compiled with the legacy ANSI Input ABI for older Winamp 5.05 builds.
           This plugin is an independent implementation; it does not replace
           Winamp's other input plugins.
           "@ | Set-Content -Path "$dist\README.txt" -Encoding utf8
