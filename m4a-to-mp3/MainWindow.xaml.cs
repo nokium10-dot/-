@@ -879,9 +879,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var registryLocations = new[]
         {
             (Microsoft.Win32.Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Winamp"),
-            (Registry.LocalMachine, @"SOFTWARE\Winamp"),
+            (Microsoft.Win32.Registry.LocalMachine, @"SOFTWARE\Winamp"),
             (Microsoft.Win32.Registry.CurrentUser, @"SOFTWARE\Winamp"),
-            (Registry.CurrentUser, @"SOFTWARE\WOW6432Node\Winamp")
+            (Microsoft.Win32.Registry.CurrentUser, @"SOFTWARE\WOW6432Node\Winamp")
         };
 
         foreach (var (hive, keyPath) in registryLocations)
