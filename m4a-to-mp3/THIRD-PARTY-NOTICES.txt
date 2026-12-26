@@ -1,14 +1,20 @@
 Конвертер м4а в мп3 — Windows
 
-Приложение использует FFmpeg и FFprobe для анализа, декодирования аудио и создания MP3.
+Приложение использует FFmpeg и FFprobe версии 7.0.1 (Windows x64 Essentials build) для анализа, декодирования аудио и создания MP3.
 
-FFmpeg 9.1, Windows x64, static GPL build:
+FFmpeg 7.0.1:
 - Проект FFmpeg: https://ffmpeg.org/
-- Исходный код FFmpeg 9.1: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
-- Исходный код и информация о Windows-сборке: https://github.com/FFmpeg-Builds/FFmpeg-Builds
-- В приложении используется статическая GPL-сборка FFmpeg с libmp3lame.
-- Текст GNU GPL версии 3: https://www.gnu.org/licenses/gpl-3.0.txt
+- Исходный код FFmpeg 7.0.1: https://ffmpeg.org/releases/ffmpeg-7.0.1.tar.xz
+- Windows-сборка: https://github.com/GyanD/codexffmpeg
+- В приложении используется сборка Essentials с кодировщиком libmp3lame.
+- FFmpeg распространяется на условиях GNU GPL версии 3 для выбранной сборки; текст лицензии: https://www.gnu.org/licenses/gpl-3.0.txt
 
 В установщик включаются отдельные исполняемые файлы ffmpeg.exe и ffprobe.exe. FFmpeg — сторонний проект, его исходный код не изменён этим приложением.
 
-Программа не загружает пользовательские аудиофайлы в интернет: конвертация выполняется локально на компьютере. Сетевой доступ используется только для проверки и загрузки обновлений GitHub.
+Программа использует Newtonsoft.Json (MIT License) для чтения сведений GitHub Releases и System.ValueTuple для совместимости с целевой платформой .NET Framework 4.6.1.
+
+Официальный автономный установщик Microsoft .NET Framework 4.6.1:
+- https://www.microsoft.com/en-us/download/details.aspx?id=49982
+- Компонент Microsoft используется без изменения исходных файлов и запускается установщиком только при необходимости.
+
+Программа не загружает пользовательские аудиофайлы в интернет: конвертация выполняется локально на компьютере. Сетевой доступ используется только для проверки и загрузки обновлений.
