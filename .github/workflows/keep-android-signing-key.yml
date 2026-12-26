@@ -1,0 +1,26 @@
+name: Keep Android update signature available
+
+on:
+  schedule:
+    - cron: "23 5 */4 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-signing-key-cache:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore persistent Android signing key
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: m4a-to-mp3-android-signing-key-v1
+
+      - name: Validate persistent signing key
+        run: |
+          test -s "$HOME/.android/debug.keystore" || {
+            echo "::error::Persistent signing key cache is missing. Do not silently generate a new update signature."
+            exit 1
+          }
