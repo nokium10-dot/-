@@ -63,7 +63,7 @@ jobs:
           if (-not (Test-Path $app)) { throw "Self-contained WPF application executable was not produced." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffmpeg.exe")) { throw "Bundled FFmpeg is missing." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffprobe.exe")) { throw "Bundled FFprobe is missing." }
-          if (-not (Test-Path "m4a-to-mp3\\publish\\WinampPlugin\\M4A-to-MP3-Winamp-Plugin.zip")) { throw "Bundled offline Winamp plugin ZIP is missing." }
+          if (-not (Test-Path "m4a-to-mp3\publish\WinampPlugin\M4A-to-MP3-Winamp-Plugin.zip")) { throw "Bundled offline Winamp plugin ZIP is missing." }
 
 
       - name: Build original Winamp Input plugin x86
