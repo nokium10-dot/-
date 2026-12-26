@@ -82,6 +82,18 @@ jobs:
           }
           finally { Pop-Location }
 
+      - name: Compile classic ANSI Winamp Input DLL x86 for Winamp 5.05
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "m4a-to-mp3\winamp-plugin\dist\x86-ansi" | Out-Null
+          Push-Location "m4a-to-mp3\winamp-plugin"
+          try {
+            cl /nologo /std:c++17 /EHsc /O2 /MT /LD /DWINAMP_LEGACY_ANSI "in_m4a.cpp" /link /DEF:"in_m4a.def" /OUT:"dist\x86-ansi\in_m4a.dll"
+            if ($LASTEXITCODE -ne 0) { throw "Classic ANSI Winamp 5.05 plugin compilation failed." }
+          }
+          finally { Pop-Location }
+
       - name: Configure Visual Studio x64 compiler
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -106,18 +118,25 @@ jobs:
           $dist = "m4a-to-mp3\winamp-plugin\dist"
           Copy-Item "m4a-to-mp3\publish\ffmpeg.exe" "$dist\in_m4a_ffmpeg.exe" -Force
           Copy-Item "m4a-to-mp3\publish\ffprobe.exe" "$dist\in_m4a_ffprobe.exe" -Force
+          foreach ($dll in @("$dist\x86\in_m4a.dll", "$dist\x86-ansi\in_m4a.dll", "$dist\x64\in_m4a.dll")) {
+            if (-not (Test-Path $dll)) { throw "Missing Winamp plugin DLL: $dll" }
+            $exports = & dumpbin /nologo /exports $dll 2>&1
+            if (($exports -join [Environment]::NewLine) -notmatch "winampGetInModule2") { throw "Winamp plugin entry point is missing: $dll" }
+          }
           @"
           M4A Input for Winamp — pirtech
           =================================
           Original Winamp Input plugin. Supports .m4a (AAC and ALAC) through FFmpeg.
-          Features: Unicode filenames, duration probe, accurate seek, pause/resume,
-          stereo 16-bit PCM output at 44.1 kHz, and x86/x64 Winamp builds.
+          Features: duration probe, seek, pause/resume, stereo 16-bit PCM at 44.1 kHz.
+          x86 modern Winamp: Unicode Input API; x86-ansi: classic Winamp 5.05 API.
+          x64: Unicode Input API.
 
           Installation:
           1. Close Winamp.
           2. Open the folder that contains winamp.exe.
-          3. Copy the contents of the matching architecture folder (x86 or x64)
-             into its Plugins folder.
+          3. Choose x86-ansi for Winamp 5.05 and older classic builds; x86 for
+             modern 32-bit Winamp; x64 for modern 64-bit Winamp.
+          4. Copy the selected DLL into its Plugins folder.
           4. Copy in_m4a_ffmpeg.exe and in_m4a_ffprobe.exe next to in_m4a.dll.
           5. Start Winamp and play a .m4a file.
 
