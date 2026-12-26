@@ -1,6 +1,6 @@
 ; Конвертер м4а в мп3 — Windows · Material 3 Expressive
 #define MyAppName "Конвертер м4а в мп3"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.0.1"
 #define MyAppPublisher "pirtech"
 
 [Setup]
@@ -40,7 +40,7 @@ Source: "publish\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "publish\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
-[Icons]
+Source: "publish\\WinampPlugin\\M4A-to-MP3-Winamp-Plugin.zip"; DestDir: "{app}\\WinampPlugin"; Flags: ignoreversion\n\n[Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\M4A-to-MP3.exe"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\M4A-to-MP3.exe"; Tasks: desktopicon
 
