@@ -1,7 +1,10 @@
 package ru.pirtech.m4atomp3
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -40,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.ExistingWorkPolicy
@@ -108,8 +112,14 @@ private fun ConverterApp() {
     var tab by remember { mutableIntStateOf(0) }
     var bitrate by remember { mutableIntStateOf(QueueStore.bitrate(context)) }
     var outputUri by remember { mutableStateOf(QueueStore.outputUri(context)) }
-    var outputName by remember { mutableStateOf("Папка приложения") }
+    var outputName by remember { mutableStateOf("Внутренняя память/Music/Конвертер м4а в мп3") }
     var showClear by remember { mutableStateOf(false) }
+    var progressPercent by remember { mutableIntStateOf(0) }
+    var progressDone by remember { mutableIntStateOf(0) }
+    var progressTotal by remember { mutableIntStateOf(0) }
+    var progressEtaMs by remember { mutableStateOf(-1L) }
+    var progressParallelism by remember { mutableIntStateOf(0) }
+    var progressCurrent by remember { mutableStateOf("") }
     val workInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ConvertWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
     val running = workInfos.any { !it.state.isFinished }
 
@@ -149,11 +159,44 @@ private fun ConverterApp() {
         }
     }
 
+    fun enqueueConversion() {
+        QueueStore.setBitrate(context, bitrate)
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            ConvertWorker.UNIQUE_WORK,
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<ConvertWorker>().build()
+        )
+    }
+
+    val legacyStoragePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) enqueueConversion()
+        else Toast.makeText(context, "Нужно разрешение на запись в общую папку Music на этой версии Android.", Toast.LENGTH_LONG).show()
+    }
+
+    fun requestConversionStart() {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            legacyStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            enqueueConversion()
+        }
+    }
+
     LaunchedEffect(Unit) {
+        val progressPrefs = context.getSharedPreferences("m4a_conversion_progress", android.content.Context.MODE_PRIVATE)
         while (true) {
             val fresh = QueueStore.read(context)
             if (fresh != queue.toList()) { queue.clear(); queue.addAll(fresh) }
-            delay(700)
+            progressPercent = progressPrefs.getInt("percent", 0)
+            progressDone = progressPrefs.getInt("done", 0)
+            progressTotal = progressPrefs.getInt("total", 0)
+            progressEtaMs = progressPrefs.getLong("eta_ms", -1L)
+            progressParallelism = progressPrefs.getInt("parallelism", 0)
+            progressCurrent = progressPrefs.getString("current", "") ?: ""
+            delay(350)
         }
     }
     LaunchedEffect(outputUri) {
@@ -181,6 +224,7 @@ private fun ConverterApp() {
                 when (tab) {
                     0 -> HomeScreen(
                         queue, bitrate, running, outputName,
+                        progressPercent, progressDone, progressTotal, progressEtaMs, progressParallelism, progressCurrent,
                         onAddFiles = { filesPicker.launch(arrayOf("audio/*")) },
                         onAddFolder = { sourceFolderPicker.launch(null) },
                         onOpenQueue = { tab = 1 },
@@ -188,8 +232,7 @@ private fun ConverterApp() {
                             if (queue.none { it.status == "В очереди" || it.status == "Ошибка" }) {
                                 Toast.makeText(context, "Сначала добавь M4A-файлы", Toast.LENGTH_SHORT).show()
                             } else {
-                                QueueStore.setBitrate(context, bitrate)
-                                WorkManager.getInstance(context).enqueueUniqueWork(ConvertWorker.UNIQUE_WORK, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<ConvertWorker>().build())
+                                requestConversionStart()
                             }
                         },
                         onStop = { WorkManager.getInstance(context).cancelUniqueWork(ConvertWorker.UNIQUE_WORK) }
@@ -198,14 +241,14 @@ private fun ConverterApp() {
                         queue, running,
                         onRemove = { item -> queue.removeAll { it.id == item.id }; persist() },
                         onClear = { showClear = true },
-                        onStart = { WorkManager.getInstance(context).enqueueUniqueWork(ConvertWorker.UNIQUE_WORK, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<ConvertWorker>().build()) },
+                        onStart = { requestConversionStart() },
                         onAdd = { filesPicker.launch(arrayOf("audio/*")) }
                     )
                     else -> SettingsScreen(
                         bitrate, outputName, outputUri,
                         onBitrate = { bitrate = it; QueueStore.setBitrate(context, it) },
                         onOutput = { outputPicker.launch(null) },
-                        onResetOutput = { outputUri = null; outputName = "Папка приложения"; QueueStore.setOutputUri(context, null) }
+                        onResetOutput = { outputUri = null; outputName = "Внутренняя память/Music/Конвертер м4а в мп3"; QueueStore.setOutputUri(context, null) }
                     )
                 }
             }
@@ -224,6 +267,8 @@ private fun ConverterApp() {
 @Composable
 private fun HomeScreen(
     queue: List<AudioItem>, bitrate: Int, running: Boolean, outputName: String,
+    progressPercent: Int, progressDone: Int, progressTotal: Int, progressEtaMs: Long,
+    progressParallelism: Int, progressCurrent: String,
     onAddFiles: () -> Unit, onAddFolder: () -> Unit, onOpenQueue: () -> Unit,
     onStart: () -> Unit, onStop: () -> Unit
 ) {
@@ -257,9 +302,49 @@ private fun HomeScreen(
                         StatPill("Ожидают", pending.toString(), Pink, Modifier.weight(1f))
                         StatPill("Формат", "MP3", Violet, Modifier.weight(1f))
                     }
-                    if (running) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(Modifier.size(17.dp), color = Mint, strokeWidth = 2.dp)
-                        Text("Идёт пакетная конвертация…", color = Mint, fontSize = 13.sp)
+                    if (running) {
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Выполнение очереди", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.weight(1f))
+                                Text(progressPercent.coerceIn(0, 100).toString() + "%", color = Mint, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                            val animatedProgress by animateFloatAsState(
+                                targetValue = progressPercent.coerceIn(0, 100) / 100f,
+                                animationSpec = spring(dampingRatio = 0.9f, stiffness = 85f),
+                                label = "expressiveQueueProgress"
+                            )
+                            LinearProgressIndicator(
+                                progress = { animatedProgress },
+                                modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)),
+                                color = Mint,
+                                trackColor = Color.White.copy(alpha = 0.12f),
+                                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Обработано " + progressDone.coerceAtMost(progressTotal) + " из " + progressTotal,
+                                    color = Muted,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    if (progressEtaMs >= 0L) "Осталось ≈ " + formatEta(progressEtaMs) else "Расчёт времени…",
+                                    color = Mint,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (progressCurrent.isNotBlank()) {
+                                Text(progressCurrent, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(
+                                "До " + progressParallelism + " параллельных задач · 75% доступных ядер",
+                                color = Violet,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
             }
@@ -516,7 +601,7 @@ private fun SettingsScreen(bitrate: Int, outputName: String, outputUri: String?,
                 }
                 ExpressiveButton("Выбрать папку", Icons.Default.FolderOpen, Mint, Modifier.fillMaxWidth(), onOutput, outlined = true)
                 if (outputUri != null) ExpressiveTextButton("Сбросить папку", Pink, Modifier.align(Alignment.End), onResetOutput)
-                Text("По умолчанию: Documents приложения.", color = Muted, fontSize = 11.sp)
+                Text("По умолчанию: общая папка Music/Конвертер м4а в мп3 во внутренней памяти телефона.", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -553,6 +638,15 @@ internal object QueueStore {
         items.forEach { item -> array.put(org.json.JSONObject().put("id", item.id).put("uri", item.uri).put("name", item.name).put("size", item.size).put("status", item.status).put("output", item.output)) }
         prefs(context).edit().putString(KEY_QUEUE, array.toString()).apply()
     }
+    @Synchronized
+    fun updateItem(context: android.content.Context, id: String, transform: (AudioItem) -> AudioItem) {
+        val current = read(context).toMutableList()
+        val index = current.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            current[index] = transform(current[index])
+            write(context, current)
+        }
+    }
     fun bitrate(context: android.content.Context) = prefs(context).getInt(KEY_BITRATE, 320)
     fun setBitrate(context: android.content.Context, value: Int) { prefs(context).edit().putInt(KEY_BITRATE, value).apply() }
     fun outputUri(context: android.content.Context) = prefs(context).getString(KEY_OUTPUT, null)
@@ -583,4 +677,18 @@ private fun formatSize(bytes: Long): String = when {
     bytes <= 0 -> "Размер неизвестен"
     bytes < 1024 * 1024 -> (bytes / 1024).toString() + " КБ"
     else -> String.format(java.util.Locale.US, "%.1f МБ", bytes / 1024.0 / 1024.0)
+}
+
+
+private fun formatEta(milliseconds: Long): String {
+    if (milliseconds < 0L) return "—"
+    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
 }
