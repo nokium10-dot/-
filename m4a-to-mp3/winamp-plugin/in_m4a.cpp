@@ -12,8 +12,12 @@
 
 #pragma comment(lib, "user32.lib")
 
+#ifdef WINAMP_LEGACY_ANSI
+#define IN_VER 0x100
+#else
 #define IN_UNICODE 0x0F000000
 #define IN_VER (IN_UNICODE | 0x100)
+#endif
 #define WM_WA_MPEG_EOF (WM_USER + 2)
 
 struct Out_Module
@@ -434,6 +438,7 @@ static void GetFileInfo(char *file, char *title, int *lengthMs)
         if (slash != std::wstring::npos) name = name.substr(slash + 1);
 #ifdef WINAMP_LEGACY_ANSI
         WideCharToMultiByte(CP_ACP, 0, name.c_str(), -1, title, MAX_PATH, nullptr, nullptr);
+        title[MAX_PATH - 1] = '\0';
 #else
         wchar_t *wideTitle = reinterpret_cast<wchar_t *>(title);
         wcsncpy_s(wideTitle, 260, name.c_str(), _TRUNCATE);
