@@ -758,7 +758,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             });
 
             await UpdateService.DownloadInstallerAsync(
-                pluginRelease.AssetUrl, archivePath, progress, CancellationToken.None);
+                pluginRelease.AssetUrl, archivePath, progress, CancellationToken.None, pluginRelease.Sha256);
 
             string architecture = ReadExecutableArchitecture(playerExe);
             string pluginFolder = Path.Combine(winampRoot, "Plugins");
@@ -948,7 +948,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 UpdateProgressBar.Value = value;
                 UpdateProgressText.Text = "Загрузка установщика · " + value.ToString("0") + "%";
             });
-            await UpdateService.DownloadInstallerAsync(_availableUpdate.AssetUrl, installer, progress, CancellationToken.None);
+            await UpdateService.DownloadInstallerAsync(_availableUpdate.AssetUrl, installer, progress, CancellationToken.None, _availableUpdate.Sha256);
 
             SaveState();
             var start = new ProcessStartInfo
