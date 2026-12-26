@@ -17,7 +17,7 @@ SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64
-MinVersion=6.1
+MinVersion=6.1sp1
 UninstallDisplayName={#MyAppName}
 DisableProgramGroupPage=yes
 CloseApplications=yes
@@ -33,6 +33,8 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 Source: "bin\Release\Конвертер м4а в мп3.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\Release\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "ucrt\Windows6.1-KB2999226-x86.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWin7Ucrt and not IsWin64
+Source: "ucrt\Windows6.1-KB2999226-x64.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWin7Ucrt and IsWin64
 Source: "redist\dotNetFx40_Full_x86_x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsDotNet4Installed
 
 [Icons]
