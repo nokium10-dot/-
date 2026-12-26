@@ -78,6 +78,53 @@ public static class UpdateService
         return candidates.OrderByDescending(x => x.Version).FirstOrDefault();
     }
 
+
+    public static async Task<UpdateInfo?> GetLatestWinampPluginReleaseAsync(CancellationToken token = default)
+    {
+        using HttpResponseMessage response = await Client.GetAsync(ReleasesEndpoint,
+            HttpCompletionOption.ResponseHeadersRead, token);
+        response.EnsureSuccessStatusCode();
+
+        await using Stream stream = await response.Content.ReadAsStreamAsync(token);
+        using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var candidates = new List<UpdateInfo>();
+        foreach (JsonElement release in document.RootElement.EnumerateArray())
+        {
+            string tag = GetString(release, "tag_name");
+            if (!tag.StartsWith("v2.", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (GetBool(release, "draft") || GetBool(release, "prerelease"))
+                continue;
+            if (!Version.TryParse(tag.TrimStart('v', 'V'), out Version? version))
+                continue;
+            if (!release.TryGetProperty("assets", out JsonElement assets) || assets.ValueKind != JsonValueKind.Array)
+                continue;
+
+            foreach (JsonElement asset in assets.EnumerateArray())
+            {
+                if (!string.Equals(GetString(asset, "name"), "M4A-to-MP3-Winamp-Plugin.zip", StringComparison.Ordinal))
+                    continue;
+
+                string url = GetString(asset, "browser_download_url");
+                if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps)
+                    continue;
+
+                candidates.Add(new UpdateInfo
+                {
+                    Version = version,
+                    AssetUrl = url,
+                    Sha256 = GetString(asset, "digest")
+                });
+                break;
+            }
+        }
+
+        return candidates.OrderByDescending(x => x.Version).FirstOrDefault();
+    }
+
     public static async Task DownloadInstallerAsync(
         string url,
         string destination,
