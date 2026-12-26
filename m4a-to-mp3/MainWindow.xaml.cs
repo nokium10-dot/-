@@ -889,12 +889,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             try
             {
                 using (Microsoft.Win32.RegistryKey key = hive.OpenSubKey(keyPath))
-                string? candidate = key == null ? null :
-                    key.GetValue("InstallLocation") as string ??
-                    key.GetValue("InstallPath") as string ??
-                    key.GetValue("Path") as string;
-                if (!string.IsNullOrWhiteSpace(candidate) && FindWinampExecutable(candidate) is not null)
-                    return candidate;
+                {
+                    string? candidate = key == null ? null :
+                        key.GetValue("InstallLocation") as string ??
+                        key.GetValue("InstallPath") as string ??
+                        key.GetValue("Path") as string;
+                    if (!string.IsNullOrWhiteSpace(candidate) && FindWinampExecutable(candidate) is not null)
+                        return candidate;
+                }
             }
             catch { }
         }
