@@ -1,22 +1,30 @@
-# PIR Editor
+# PIR Editor 2.2
 
-Android video editor built with Kotlin, Jetpack Compose and AndroidX Media3.
+Android video editor built with Kotlin, Jetpack Compose, Material 3 Expressive and AndroidX Media3 Transformer.
 
-## Current features
-- Import a local video and preview it.
-- Import a separate music track and synchronize it with preview playback.
-- Set music offset and separate video/music volume.
-- Change preview playback speed from 0.25x to 3x.
-- Adjust preview zoom.
-- Trim the video with start/end controls.
-- Add beat markers manually, calculate BPM using Tap Tempo, or generate a BPM grid.
-- Export the selected video segment to MP4.
+## Editing features
+
+- Import several video clips and arrange them in a multi-clip timeline.
+- Trim each clip independently, set playback speed and adjust scale/rotation.
+- Add transitions between clips: Cut, Crossfade, Zoom, Slide, Spin, Push and Rotate.
+- Apply video filters and image adjustments per clip.
+- Import multiple audio tracks, set offset and volume, mute or loop tracks, and configure fade-in/fade-out.
+- Mix external music and source clip audio in the final composition export.
+- Add a title and a watermark overlay.
+- Choose 9:16, 16:9 or square output and 720p, 1080p, 1440p or 2160p output size.
+- Mark beats manually, calculate BPM with Tap Tempo, and generate a BPM grid.
+- Save and reopen project files in JSON format.
+- Render MP4 using Media3 Transformer.
+
+## Material 3 Expressive interface
+
+- MaterialExpressiveTheme and expressive motion scheme.
+- Expressive toggle-button navigation, floating toolbars, wavy progress indicator, rounded editor panels and adaptive editing sections.
+
+## Build and install
+
+The dedicated GitHub Actions workflow builds the release APK and publishes it as `editor-release.apk` on the `pir-editor-latest` GitHub release.
 
 ## Current limitations
-- The export currently trims the source clip and preserves its original audio.
-- The separate music track is mixed only during preview and is not yet merged into the exported MP4.
-- Preview speed and visual preset selections are not yet baked into the export.
-- The preset shelf is a starter library; advanced GPU effects, keyframes, multi-clip transitions, text/stickers, and multi-layer timeline editing are not implemented yet.
 
-## Build
-The root GitHub Actions workflow builds the app as part of the Android APK build. The release artifact is published as `PIR-Editor.apk`.
+This is an actively evolving editor, not a feature-for-feature clone of CapCut or Alight Motion. The preview currently focuses on clip playback and audio synchronization; some final-render effects and transitions are only visible after export. Full keyframe automation, advanced masking/rotoscoping, chroma key, motion tracking, curve-based speed ramps, and third-party template import are not yet implemented.
