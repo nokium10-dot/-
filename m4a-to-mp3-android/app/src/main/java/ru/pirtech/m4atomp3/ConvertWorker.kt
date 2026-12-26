@@ -263,6 +263,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
     }
 
+    @android.annotation.TargetApi(Build.VERSION_CODES.Q)
     private fun saveToPublicDownloadsMediaStore(source: File, base: String): String {
         val resolver = applicationContext.contentResolver
         val relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + DOWNLOADS_FOLDER + "/"
