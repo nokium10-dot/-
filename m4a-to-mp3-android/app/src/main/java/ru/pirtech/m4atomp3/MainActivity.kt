@@ -633,6 +633,7 @@ internal object QueueStore {
             }
         }.getOrDefault(emptyList())
     }
+    @Synchronized
     fun write(context: android.content.Context, items: List<AudioItem>) {
         val array = org.json.JSONArray()
         items.forEach { item -> array.put(org.json.JSONObject().put("id", item.id).put("uri", item.uri).put("name", item.name).put("size", item.size).put("status", item.status).put("output", item.output)) }
