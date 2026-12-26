@@ -464,7 +464,8 @@ static int Play(char *filename)
     g_paused.store(0);
     ResetEvent(g_stopEvent);
 
-    if (!g_mod.outMod || !g_mod.outMod->Open) return 1;\n    g_mod.is_seekable = 1;\n    int latency = g_mod.outMod->Open(44100, 2, 16, -1, -1);
+    if (!g_mod.outMod || !g_mod.outMod->Open) return 1;
+    g_mod.is_seekable = 1;\n    int latency = g_mod.outMod->Open(44100, 2, 16, -1, -1);
     if (latency < 0) return 1;
     if (g_mod.SAVSAInit) g_mod.SAVSAInit(latency, 44100);
     if (g_mod.VSASetInfo) g_mod.VSASetInfo(44100, 2);
@@ -521,11 +522,6 @@ static void SetOutputTime(int timeMs)
 static void SetVolume(int volume) { if (g_mod.outMod && g_mod.outMod->SetVolume) g_mod.outMod->SetVolume(volume); }
 static void SetPan(int pan) { if (g_mod.outMod && g_mod.outMod->SetPan) g_mod.outMod->SetPan(pan); }
 
-static void SetInfo(int bitrate, int samplerate, int stereo, int synched)
-{
-    (void)bitrate; (void)samplerate; (void)stereo; (void)synched;
-}
-
 extern "C" __declspec(dllexport) In_Module *winampGetInModule2()
 {
     g_mod.version = IN_VER;
@@ -564,7 +560,7 @@ extern "C" __declspec(dllexport) In_Module *winampGetInModule2()
     g_mod.dsp_isactive = nullptr;
     g_mod.dsp_dosamples = nullptr;
     g_mod.EQSet = nullptr;
-    g_mod.SetInfo = SetInfo;
+    g_mod.SetInfo = nullptr;
     g_mod.outMod = nullptr;
     return &g_mod;
 }
