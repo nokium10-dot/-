@@ -167,6 +167,11 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             if (!input.exists() || input.length() == 0L) error("Исходный файл пуст")
 
             val durationSeconds = probeDuration(input)
+            val outputBitrate = if (bitrate == AutoBitrateResolver.AUTO) {
+                resolveAutoBitrate(input)
+            } else {
+                bitrate
+            }
             val arguments = arrayOf(
                 "-hide_banner",
                 "-loglevel", "error",
@@ -178,7 +183,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 "-vn",
                 "-c:a", "libmp3lame",
                 "-threads", "1",
-                "-b:a", bitrate.toString() + "k",
+                "-b:a", outputBitrate.toString() + "k",
                 "-map_metadata", "0",
                 "-id3v2_version", "3",
                 "-write_xing", "1",
@@ -199,6 +204,28 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             input.delete()
             output.delete()
         }
+    }
+
+
+    private fun resolveAutoBitrate(input: File): Int {
+        return runCatching {
+            val session = FFprobeKit.executeWithArguments(
+                arrayOf(
+                    "-v", "error",
+                    "-select_streams", "a:0",
+                    "-show_entries", "stream=codec_name,bit_rate:format=bit_rate",
+                    "-of", "json",
+                    input.absolutePath
+                )
+            )
+            val root = org.json.JSONObject(session.output ?: "{}")
+            val stream = root.optJSONArray("streams")?.optJSONObject(0)
+            val codec = stream?.optString("codec_name")?.takeIf { it.isNotBlank() }
+            val streamBitrate = stream?.optString("bit_rate")?.toLongOrNull()?.takeIf { it > 0L }
+            val formatBitrate = root.optJSONObject("format")
+                ?.optString("bit_rate")?.toLongOrNull()?.takeIf { it > 0L }
+            AutoBitrateResolver.choose(codec, streamBitrate ?: formatBitrate)
+        }.getOrDefault(192)
     }
 
     private fun probeDuration(input: File): Double {
