@@ -1,6 +1,6 @@
-; Конвертер м4а в мп3 — Inno Setup
+; Конвертер м4а в мп3 — Windows · Material 3 Expressive
 #define MyAppName "Конвертер м4а в мп3"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "2.0.0"
 #define MyAppPublisher "pirtech"
 
 [Setup]
@@ -8,20 +8,22 @@ AppId={{A5A63D22-547A-4E4C-9C19-A2F53EAE6D90}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\Конвертер м4а в мп3
+DefaultDirName={autopf64}\Конвертер м4а в мп3
 DefaultGroupName={#MyAppName}
 OutputDir=..\output
 OutputBaseFilename=M4A-to-MP3-Setup
-Compression=lzma2/fast
+Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=admin
+ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
-MinVersion=6.1sp1
+MinVersion=10.0.17763
 UninstallDisplayName={#MyAppName}
 DisableProgramGroupPage=yes
 CloseApplications=yes
 RestartApplications=no
+SetupLogging=yes
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
@@ -29,26 +31,18 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные задачи:"; Flags: checkedonce
 
+[InstallDelete]
+Type: files; Name: "{app}\Конвертер м4а в мп3.exe"
+
 [Files]
-Source: "bin\Release\Конвертер м4а в мп3.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "bin\Release\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "publish\M4A-to-MP3.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "publish\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "publish\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "redist\NDP48-x86-x64-AllOS-ENU.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsDotNet48Installed
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\Конвертер м4а в мп3.exe"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\Конвертер м4а в мп3.exe"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\M4A-to-MP3.exe"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\M4A-to-MP3.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{tmp}\NDP48-x86-x64-AllOS-ENU.exe"; Parameters: "/q /norestart"; StatusMsg: "Установка Microsoft .NET Framework 4.8…"; Flags: waituntilterminated; Check: not IsDotNet48Installed
-Filename: "{app}\Конвертер м4а в мп3.exe"; Description: "Запустить {#MyAppName}"; Flags: postinstall nowait skipifsilent
-
-[Code]
-function IsDotNet48Installed: Boolean;
-var
-  ReleaseValue: Cardinal;
-begin
-  Result := RegQueryDWordValue(HKLM,
-    'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', ReleaseValue)
-    and (ReleaseValue >= 528040);
-end;
+Filename: "{app}\M4A-to-MP3.exe"; Description: "Запустить {#MyAppName}"; Flags: postinstall nowait skipifsilent
