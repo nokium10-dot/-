@@ -234,7 +234,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void AddFiles_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Выберите M4A-файлы",
             Filter = "Аудиофайлы M4A (*.m4a)|*.m4a",
@@ -878,9 +878,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         var registryLocations = new[]
         {
-            (Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Winamp"),
+            (Microsoft.Win32.Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Winamp"),
             (Registry.LocalMachine, @"SOFTWARE\Winamp"),
-            (Registry.CurrentUser, @"SOFTWARE\Winamp"),
+            (Microsoft.Win32.Registry.CurrentUser, @"SOFTWARE\Winamp"),
             (Registry.CurrentUser, @"SOFTWARE\WOW6432Node\Winamp")
         };
 
@@ -888,10 +888,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             try
             {
-                using RegistryKey? key = hive.OpenSubKey(keyPath);
-                string? candidate = key?.GetValue("InstallLocation") as string
-                    ?? key?.GetValue("InstallPath") as string
-                    ?? key?.GetValue("Path") as string;
+                using (Microsoft.Win32.RegistryKey key = hive.OpenSubKey(keyPath))
+                string? candidate = key == null ? null :
+                    key.GetValue("InstallLocation") as string ??
+                    key.GetValue("InstallPath") as string ??
+                    key.GetValue("Path") as string;
                 if (!string.IsNullOrWhiteSpace(candidate) && FindWinampExecutable(candidate) is not null)
                     return candidate;
             }
