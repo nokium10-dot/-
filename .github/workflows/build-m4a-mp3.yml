@@ -34,7 +34,7 @@ jobs:
           if (-not $ffmpeg) { throw "ffmpeg.exe was not found in the downloaded archive." }
           Copy-Item $ffmpeg.FullName "m4a-to-mp3\bin\Release\ffmpeg.exe" -Force
           $version = & "m4a-to-mp3\bin\Release\ffmpeg.exe" -hide_banner -version 2>&1
-          if (($version -join [Environment]::NewLine) -notmatch "ffmpeg version 6\.0") {
+          if (($version -join [Environment]::NewLine) -notmatch "ffmpeg version n?6\.0") {
             throw "Unexpected FFmpeg version: $($version -join ' ')"
           }
           $encoderList = & "m4a-to-mp3\bin\Release\ffmpeg.exe" -hide_banner -encoders 2>&1
