@@ -1,0 +1,69 @@
+name: Build Android M4A to MP3 APK
+
+on:
+  push:
+    paths:
+      - "m4a-to-mp3-android/**"
+      - ".github/workflows/build-m4a-mp3-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Build release APK
+        run: gradle :app:assembleRelease -p m4a-to-mp3-android --no-daemon
+      - name: Verify APK package and size
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="m4a-to-mp3-android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -f "$APK"
+          test "$(stat -c%s "$APK")" -gt 15000000
+          echo "APK: $APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "Size: $(stat -c%s "$APK") bytes" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$APK" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Converter-M4A-to-MP3-Android
+          path: m4a-to-mp3-android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish public Android release
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[android-release]')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v1.0.0
+          name: Конвертер м4а в мп3 — Android 1.0.0
+          draft: false
+          prerelease: false
+          files: m4a-to-mp3-android/app/build/outputs/apk/release/app-release-unsigned.apk
+          body: |
+            Android-версия «Конвертер м4а в мп3».
+
+            - Нативный интерфейс Jetpack Compose / Material 3.
+            - Множественный выбор файлов M4A и сканирование папок с подпапками.
+            - Неограниченная очередь, сохранение состояния и фоновые задачи.
+            - MP3 128 / 192 / 256 / 320 кбит/с.
+            - Выбор папки сохранения через Android Storage Access Framework.
+            - Исходные аудиофайлы не изменяются.
+            - Требуется Android 7.0 (API 24) или новее.
+            - Аудиодвижок в этом релизе рассчитан на arm64-v8a и x86_64.
+            APK собран в GitHub Actions на JDK 17 и Gradle 8.13.
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
