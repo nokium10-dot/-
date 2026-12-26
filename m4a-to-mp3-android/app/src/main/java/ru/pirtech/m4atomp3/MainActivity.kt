@@ -129,6 +129,7 @@ private fun ConverterApp() {
         Toast.makeText(context, if (count > 0) "Добавлено файлов: " + count else "Новых M4A не найдено", Toast.LENGTH_SHORT).show()
     }
 
+    // ACTION_OPEN_DOCUMENT via OpenMultipleDocuments opens the Android system DocumentsUI / Files picker (multi-select).
     val filesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it) }
     val sourceFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -169,7 +170,7 @@ private fun ConverterApp() {
             bottomBar = {
                 NavigationBar(containerColor = Color(0xEE171725), tonalElevation = 0.dp) {
                     NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Главная") })
-                    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Очередь") }, badge = { if (queue.isNotEmpty()) Badge { Text(queue.size.toString()) } })
+                    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Очередь") })
                     NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Tune, null) }, label = { Text("Настройки") })
                 }
             }
@@ -337,7 +338,7 @@ private fun ActionTile(title: String, subtitle: String, icon: androidx.compose.u
 @Composable
 private fun ExpressiveButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit, outlined: Boolean = false) {
     Row(modifier.height(54.dp).clip(RoundedCornerShape(20.dp))
-        .background(if (outlined) Brush.solidColor(tint.copy(alpha = .08f)) else Brush.linearGradient(listOf(tint.copy(alpha = .95f), tint.copy(alpha = .72f))))
+        .background(if (outlined) Brush.linearGradient(listOf(tint.copy(alpha = .08f), tint.copy(alpha = .08f))) else Brush.linearGradient(listOf(tint.copy(alpha = .95f), tint.copy(alpha = .72f))))
         .then(if (outlined) Modifier.border(1.dp, tint.copy(alpha = .45f), RoundedCornerShape(20.dp)) else Modifier)
         .softGlow(tint, onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
