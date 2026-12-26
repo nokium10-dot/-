@@ -14,24 +14,25 @@ data class AudioItem(
     val error: String = "",
     val outputUri: String = "",
     val originTreeUri: String? = null,
-    val relativeFolder: String = ""
+    val relativeFolder: String = "",
+    val output: String = outputUri
 )
 
 object QueueStatus {
-    const val QUEUED = "QUEUED"
-    const val PROCESSING = "PROCESSING"
-    const val DONE = "DONE"
-    const val FAILED = "FAILED"
+    const val QUEUED = "В очереди"
+    const val PROCESSING = "Конвертируется"
+    const val DONE = "Готово"
+    const val FAILED = "Ошибка"
 }
 
 object QueueStore {
-    const val PREFS = "m4a_mp3_state"
-    const val QUEUE_KEY = "queue_json"
-    const val OUTPUT_TREE_KEY = "output_tree_uri"
-    const val BITRATE_KEY = "bitrate"
-    const val SAME_FOLDER_KEY = "same_folder"
+    private const val PREFS = "m4a_mp3_state"
+    private const val QUEUE_KEY = "queue_json"
+    private const val OUTPUT_TREE_KEY = "output_tree_uri"
+    private const val BITRATE_KEY = "bitrate"
+    private const val SAME_FOLDER_KEY = "same_folder"
 
-    fun prefs(context: Context) =
+    private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun load(context: Context): List<AudioItem> {
@@ -41,6 +42,7 @@ object QueueStore {
             buildList {
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
+                    val output = obj.optString("output", obj.optString("outputUri", ""))
                     add(
                         AudioItem(
                             id = obj.optString("id", UUID.randomUUID().toString()),
@@ -49,9 +51,10 @@ object QueueStore {
                             size = obj.optLong("size", 0L),
                             status = obj.optString("status", QueueStatus.QUEUED),
                             error = obj.optString("error", ""),
-                            outputUri = obj.optString("outputUri", ""),
+                            outputUri = output,
                             originTreeUri = obj.optString("originTreeUri").takeIf { it.isNotBlank() },
-                            relativeFolder = obj.optString("relativeFolder", "")
+                            relativeFolder = obj.optString("relativeFolder", ""),
+                            output = output
                         )
                     )
                 }
@@ -64,6 +67,7 @@ object QueueStore {
     fun save(context: Context, items: List<AudioItem>) {
         val array = JSONArray()
         items.forEach { item ->
+            val savedOutput = item.output.ifBlank { item.outputUri }
             array.put(
                 JSONObject().apply {
                     put("id", item.id)
@@ -72,7 +76,8 @@ object QueueStore {
                     put("size", item.size)
                     put("status", item.status)
                     put("error", item.error)
-                    put("outputUri", item.outputUri)
+                    put("output", savedOutput)
+                    put("outputUri", savedOutput)
                     put("originTreeUri", item.originTreeUri ?: "")
                     put("relativeFolder", item.relativeFolder)
                 }
@@ -90,6 +95,10 @@ object QueueStore {
         }
     }
 
+    // Compatibility aliases used by the UI and background worker.
+    fun read(context: Context): List<AudioItem> = load(context)
+    fun write(context: Context, items: List<AudioItem>) = save(context, items)
+
     fun outputTree(context: Context): String? =
         prefs(context).getString(OUTPUT_TREE_KEY, null)
 
@@ -97,8 +106,13 @@ object QueueStore {
         prefs(context).edit().putString(OUTPUT_TREE_KEY, uri).apply()
     }
 
+    fun outputUri(context: Context): String? = outputTree(context)
+    fun setOutputUri(context: Context, uri: String?) = setOutputTree(context, uri)
+
     fun bitrate(context: Context): Int =
-        prefs(context).getInt(BITRATE_KEY, 320).coerceIn(128, 320)
+        prefs(context).getInt(BITRATE_KEY, 320).let {
+            if (it in listOf(128, 192, 256, 320)) it else 320
+        }
 
     fun setBitrate(context: Context, value: Int) {
         prefs(context).edit().putInt(BITRATE_KEY, value).apply()
