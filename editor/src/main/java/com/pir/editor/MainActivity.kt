@@ -193,7 +193,7 @@ private fun EditorScreen() {
         }
     }
 
-    LaunchedEffect(videoUri, trimStartMs, trimEndMs, musicOffsetMs, repeatClip) {
+    LaunchedEffect(videoUri, musicUri, trimStartMs, trimEndMs, musicOffsetMs, repeatClip) {
         if (videoUri != null) {
             while (true) {
                 val actualDuration = videoPlayer.duration
