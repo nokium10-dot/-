@@ -654,7 +654,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void OpenOutputFolderInExplorer()
     {
         if (!_state.SaveNextToSource && Directory.Exists(_state.OutputDirectory))
-            Process.Start(new ProcessStartInfo("explorer.exe", """ + _state.OutputDirectory + """) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo("explorer.exe", "\"" + _state.OutputDirectory + "\"") { UseShellExecute = true });
     }
 
     private void LoadState()
