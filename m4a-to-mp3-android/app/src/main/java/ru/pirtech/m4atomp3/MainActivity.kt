@@ -112,7 +112,7 @@ private fun ConverterApp() {
     var tab by remember { mutableIntStateOf(0) }
     var bitrate by remember { mutableIntStateOf(QueueStore.bitrate(context)) }
     var outputUri by remember { mutableStateOf(QueueStore.outputUri(context)) }
-    var outputName by remember { mutableStateOf("Внутренняя память/Music/Конвертер м4а в мп3") }
+    var outputName by remember { mutableStateOf("Внутренняя память/Download/Конвертер м4а в мп3") }
     var showClear by remember { mutableStateOf(false) }
     var progressPercent by remember { mutableIntStateOf(0) }
     var progressDone by remember { mutableIntStateOf(0) }
@@ -172,7 +172,7 @@ private fun ConverterApp() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) enqueueConversion()
-        else Toast.makeText(context, "Нужно разрешение на запись в общую папку Music на этой версии Android.", Toast.LENGTH_LONG).show()
+        else Toast.makeText(context, "Нужно разрешение на запись в общую папку Download на этой версии Android.", Toast.LENGTH_LONG).show()
     }
 
     fun requestConversionStart() {
@@ -248,7 +248,7 @@ private fun ConverterApp() {
                         bitrate, outputName, outputUri,
                         onBitrate = { bitrate = it; QueueStore.setBitrate(context, it) },
                         onOutput = { outputPicker.launch(null) },
-                        onResetOutput = { outputUri = null; outputName = "Внутренняя память/Music/Конвертер м4а в мп3"; QueueStore.setOutputUri(context, null) }
+                        onResetOutput = { outputUri = null; outputName = "Внутренняя память/Download/Конвертер м4а в мп3"; QueueStore.setOutputUri(context, null) }
                     )
                 }
             }
