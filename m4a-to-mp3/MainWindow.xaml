@@ -62,7 +62,7 @@
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
                         <TextBlock Text="M4A  →  MP3" FontSize="17" FontWeight="ExtraBold"/>
                         <TextBlock Text="AUDIO WORKSPACE  ·  EXPRESSIVE" FontSize="9"
-                                   Foreground="#8FE5D5" FontWeight="Bold" CharacterSpacing="145"/>
+                                   Foreground="#8FE5D5" FontWeight="Bold"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                         <Button Width="38" Height="34" Style="{StaticResource QuietButton}" Background="Transparent"
@@ -111,7 +111,7 @@
                                     </Grid>
                                     <StackPanel Margin="0,16,0,0" Visibility="{Binding ProgressVisibility}">
                                         <Grid>
-                                            <TextBlock Text="КОНВЕРТАЦИЯ В ПРОЦЕССЕ" FontSize="10" FontWeight="Bold" CharacterSpacing="70"/>
+                                            <TextBlock Text="КОНВЕРТАЦИЯ В ПРОЦЕССЕ" FontSize="10" FontWeight="Bold"/>
                                             <TextBlock Text="{Binding OverallProgressText}" Foreground="#8FE5D5"
                                                        FontWeight="ExtraBold" FontSize="16" HorizontalAlignment="Right"/>
                                         </Grid>
@@ -237,7 +237,7 @@
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="ОБРАБОТКА АУДИО" Foreground="#8FE5D5" FontSize="10" FontWeight="Bold" CharacterSpacing="130"/>
+                                <TextBlock Text="ОБРАБОТКА АУДИО" Foreground="#8FE5D5" FontSize="10" FontWeight="Bold"/>
                                 <TextBlock Text="Очередь" FontSize="29" FontWeight="ExtraBold" Margin="0,4,0,0"/>
                                 <TextBlock Text="{Binding QueueCount, StringFormat={}{0} файлов · порядок обработки}" Foreground="#AAA9BE" FontSize="11"/>
                             </StackPanel>
@@ -250,7 +250,7 @@
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="ОБЩИЙ ПРОГРЕСС" Foreground="#AAA9BE" FontSize="10" FontWeight="Bold" CharacterSpacing="95"/>
+                                    <TextBlock Text="ОБЩИЙ ПРОГРЕСС" Foreground="#AAA9BE" FontSize="10" FontWeight="Bold"/>
                                     <ProgressBar Value="{Binding OverallProgress}" Maximum="100" Height="8" Margin="0,9,0,0"
                                                  Background="#27FFFFFF" Foreground="#8FE5D5" BorderThickness="0"/>
                                 </StackPanel>
@@ -305,12 +305,12 @@
                     <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                         <StackPanel MaxWidth="900" HorizontalAlignment="Center" Margin="34,27,34,30">
                             <TextBlock Text="ПАРАМЕТРЫ ПРИЛОЖЕНИЯ" Foreground="#8FE5D5" FontSize="10"
-                                       FontWeight="Bold" CharacterSpacing="130"/>
+                                       FontWeight="Bold"/>
                             <TextBlock Text="Настройки" FontSize="29" FontWeight="ExtraBold" Margin="0,4,0,20"/>
                             <Border CornerRadius="26" Padding="20" Background="#C31F2033" Margin="0,0,0,14">
                                 <StackPanel>
                                     <TextBlock Text="ПАПКА СОХРАНЕНИЯ" Foreground="#AAA9BE" FontSize="10"
-                                               FontWeight="Bold" CharacterSpacing="120"/>
+                                               FontWeight="Bold"/>
                                     <RadioButton x:Name="SameFolderRadio" GroupName="Output" IsChecked="True"
                                                  Content="Рядом с исходными файлами" Foreground="#F7F3FF"
                                                  Margin="0,15,0,0" Checked="OutputMode_Checked"/>
@@ -333,7 +333,7 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <StackPanel>
-                                        <TextBlock Text="ОБНОВЛЕНИЯ" Foreground="#AAA9BE" FontSize="10" FontWeight="Bold" CharacterSpacing="120"/>
+                                        <TextBlock Text="ОБНОВЛЕНИЯ" Foreground="#AAA9BE" FontSize="10" FontWeight="Bold"/>
                                         <TextBlock Text="Версия приложения" FontWeight="Bold" FontSize="17" Margin="0,7,0,2"/>
                                         <TextBlock Text="{Binding VersionAndUpdateStatus}" Foreground="#AAA9BE" FontSize="11"/>
                                     </StackPanel>
@@ -343,7 +343,7 @@
                             </Border>
                             <Border CornerRadius="26" Padding="20" Background="#C31F2033">
                                 <StackPanel>
-                                    <TextBlock Text="О ПРИЛОЖЕНИИ" Foreground="#AAA9BE" FontSize="10" FontWeight="Bold" CharacterSpacing="120"/>
+                                    <TextBlock Text="О ПРИЛОЖЕНИИ" Foreground="#AAA9BE" FontSize="10" FontWeight="Bold"/>
                                     <TextBlock Text="M4A → MP3 · Material 3 Expressive" FontSize="15" FontWeight="Bold" Margin="0,7,0,3"/>
                                     <TextBlock Text="Локальная пакетная конвертация. Автоматический подбор битрейта, параллельная обработка на всю доступную мощность процессора и обновления через GitHub Releases."
                                                FontSize="11" Foreground="#AAA9BE" TextWrapping="Wrap"/>
@@ -386,7 +386,7 @@
             <Grid x:Name="QualityOverlay" Visibility="Collapsed" Panel.ZIndex="20">
                 <Border x:Name="QualityBackdrop" Background="#A6090A14" Opacity="0"
                         MouseLeftButtonDown="QualityBackdrop_MouseLeftButtonDown"/>
-                <Border x:Name="QualityCard" Width="550" MaxWidth="90%" Padding="22"
+                <Border x:Name="QualityCard" Width="550" MaxWidth="650" Padding="22"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         CornerRadius="32" Background="#F02D2945" BorderThickness="1"
                         BorderBrush="#88B8A7FF" Effect="{StaticResource SoftShadow}">
@@ -401,7 +401,7 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="НАСТРОЙКА КАЧЕСТВА" Foreground="#8FE5D5" FontSize="10"
-                                           FontWeight="Bold" CharacterSpacing="130"/>
+                                           FontWeight="Bold"/>
                                 <TextBlock Text="Качество MP3" FontSize="24" FontWeight="ExtraBold" Margin="0,4,0,0"/>
                                 <TextBlock Text="Режим обработки для исходного аудиопотока" Foreground="#AAA9BE" FontSize="11"/>
                             </StackPanel>
@@ -468,7 +468,7 @@
                         BorderThickness="1" Effect="{StaticResource SoftShadow}">
                     <StackPanel>
                         <TextBlock Text="ОБНОВЛЕНИЕ ПРИЛОЖЕНИЯ" Foreground="#8FE5D5" FontSize="10"
-                                   FontWeight="Bold" CharacterSpacing="120"/>
+                                   FontWeight="Bold"/>
                         <TextBlock x:Name="UpdateTitle" Text="Доступна новая версия" FontSize="23"
                                    FontWeight="ExtraBold" Margin="0,7,0,5"/>
                         <TextBlock x:Name="UpdateDescription" Text="Новая версия готова к установке."
