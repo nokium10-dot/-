@@ -13,8 +13,8 @@ android {
         applicationId = "ru.pirtech.m4atomp3"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.1.0"
+        versionCode = 5
+        versionName = "1.2.0"
         vectorDrawables { useSupportLibrary = true }
     }
     buildTypes {
@@ -58,4 +58,5 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-audio:8.1.9")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }

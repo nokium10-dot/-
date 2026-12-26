@@ -154,9 +154,16 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val input = File(applicationContext.cacheDir, "input_" + item.id + ".m4a")
         val output = File(applicationContext.cacheDir, "output_" + item.id + ".mp3")
         try {
-            applicationContext.contentResolver.openInputStream(Uri.parse(item.uri))?.use { source ->
+            val inputUri = Uri.parse(item.uri)
+            val sourceStream = if (inputUri.scheme == "file") {
+                File(inputUri.path ?: error("Некорректный путь к импортированному файлу")).inputStream()
+            } else {
+                applicationContext.contentResolver.openInputStream(inputUri)
+                    ?: error("Не удалось открыть исходный файл")
+            }
+            sourceStream.use { source ->
                 FileOutputStream(input).use { target -> source.copyTo(target) }
-            } ?: error("Не удалось открыть исходный файл")
+            }
             if (!input.exists() || input.length() == 0L) error("Исходный файл пуст")
 
             val durationSeconds = probeDuration(input)
@@ -232,7 +239,16 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     private fun saveOutput(source: File, originalName: String, treeUri: String?): String {
-        val base = originalName.substringBeforeLast('.', originalName).ifBlank { "audio" }
+        val base = originalName.substringBeforeLast('.', originalName)
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .trim()
+            .ifBlank { "audio" }
+
+        val directPath = OutputTarget.fileSystemPath(treeUri)
+        if (directPath != null) {
+            return saveToSelectedFileSystemFolder(source, base, File(directPath))
+        }
+
         if (!treeUri.isNullOrBlank()) {
             val folder = DocumentFile.fromTreeUri(applicationContext, Uri.parse(treeUri))
                 ?: error("Папка сохранения недоступна")
@@ -261,6 +277,32 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         } else {
             saveToLegacyPublicDownloads(source, base)
         }
+    }
+
+
+    private fun saveToSelectedFileSystemFolder(source: File, base: String, directory: File): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            error("Доступ ко всем файлам отключён. Открой настройки места сохранения и выдай доступ снова.")
+        }
+        if (!directory.exists() && !directory.mkdirs()) {
+            error("Не удалось создать или открыть папку: " + directory.absolutePath)
+        }
+        if (!directory.isDirectory || !directory.canWrite()) {
+            error("Нет доступа на запись в папку: " + directory.absolutePath)
+        }
+
+        var target = File(directory, base + ".mp3")
+        var suffix = 2
+        while (target.exists()) {
+            target = File(directory, base + " (" + suffix + ").mp3")
+            suffix++
+        }
+        source.copyTo(target, overwrite = false)
+        if (!target.isFile || target.length() == 0L) {
+            target.delete()
+            error("MP3 не удалось корректно сохранить в выбранную папку.")
+        }
+        return target.absolutePath
     }
 
     @android.annotation.TargetApi(Build.VERSION_CODES.Q)

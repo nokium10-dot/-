@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SystemUpdateAlt
@@ -75,25 +78,26 @@ internal fun UpdateCard() {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 androidx.compose.foundation.layout.Box(
                     Modifier
-                        .width(46.dp)
-                        .height(46.dp)
+                        .size(48.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .then(Modifier),
+                        .background(Color(0xFFB8A7FF).copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     androidx.compose.material3.Icon(
                         Icons.Default.SystemUpdateAlt,
                         contentDescription = null,
-                        tint = Color(0xFFB8A7FF)
+                        tint = Color(0xFFB8A7FF),
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 Column(Modifier.weight(1f)) {

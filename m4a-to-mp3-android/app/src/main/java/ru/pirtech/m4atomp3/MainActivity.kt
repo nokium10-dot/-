@@ -6,7 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,6 +57,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 import kotlin.math.max
 
@@ -65,11 +68,33 @@ private val Pink = Color(0xFFFFB5D2)
 private val Muted = Color(0xFFAAA9BE)
 
 class MainActivity : ComponentActivity() {
+    private val externalIntentState = mutableStateOf<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        setContent { ConverterTheme { ConverterApp() } }
+        externalIntentState.value = intent.takeIf {
+            it.action == Intent.ACTION_VIEW || it.action == Intent.ACTION_SEND
+        }
+        setContent {
+            ConverterTheme {
+                ConverterApp(
+                    externalIntent = externalIntentState.value,
+                    onExternalIntentHandled = { handled ->
+                        if (externalIntentState.value === handled) externalIntentState.value = null
+                    }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        externalIntentState.value = intent.takeIf {
+            it.action == Intent.ACTION_VIEW || it.action == Intent.ACTION_SEND
+        }
     }
 }
 
@@ -113,7 +138,10 @@ private fun Modifier.softGlow(color: Color = Violet, onClick: () -> Unit): Modif
 }
 
 @Composable
-private fun ConverterApp() {
+private fun ConverterApp(
+    externalIntent: Intent? = null,
+    onExternalIntentHandled: (Intent) -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -123,6 +151,10 @@ private fun ConverterApp() {
     var outputUri by remember { mutableStateOf(QueueStore.outputUri(context)) }
     var outputName by remember { mutableStateOf("Внутренняя память/Download/Конвертер м4а в мп3") }
     var showClear by remember { mutableStateOf(false) }
+    var showDestinationChooser by remember { mutableStateOf(false) }
+    var showAllFilesExplanation by remember { mutableStateOf(false) }
+    var pendingDirectPath by remember { mutableStateOf<String?>(null) }
+    var pendingDirectLabel by remember { mutableStateOf<String?>(null) }
     var progressPercent by remember { mutableIntStateOf(0) }
     var progressDone by remember { mutableIntStateOf(0) }
     var progressTotal by remember { mutableIntStateOf(0) }
@@ -168,6 +200,68 @@ private fun ConverterApp() {
         }
     }
 
+    fun persistDirectFolder(path: String, label: String) {
+        outputUri = OutputTarget.encodeFileSystem(path)
+        QueueStore.setOutputUri(context, outputUri)
+        outputName = label
+    }
+
+    val allFilesAccessLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val path = pendingDirectPath
+        val label = pendingDirectLabel
+        if (path != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            Environment.isExternalStorageManager()
+        ) {
+            persistDirectFolder(path, label ?: File(path).name.ifBlank { "Корень памяти" })
+            Toast.makeText(context, "Доступ включён. MP3 будут сохраняться в " + (label ?: path), Toast.LENGTH_LONG).show()
+        } else if (path != null) {
+            Toast.makeText(context, "Полный доступ к файлам не выдан. Место сохранения не изменено.", Toast.LENGTH_LONG).show()
+        }
+        pendingDirectPath = null
+        pendingDirectLabel = null
+    }
+
+    val legacyOutputPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val path = pendingDirectPath
+        val label = pendingDirectLabel
+        if (granted && path != null) {
+            persistDirectFolder(path, label ?: File(path).name)
+        } else {
+            Toast.makeText(context, "Нет разрешения на запись в общую память.", Toast.LENGTH_LONG).show()
+        }
+        pendingDirectPath = null
+        pendingDirectLabel = null
+    }
+
+    fun requestDirectFolder(path: String, label: String) {
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                if (Environment.isExternalStorageManager()) {
+                    persistDirectFolder(path, label)
+                } else {
+                    pendingDirectPath = path
+                    pendingDirectLabel = label
+                    showAllFilesExplanation = true
+                }
+            }
+            Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
+                Toast.makeText(context, "Android 10 выдаёт доступ через системный выбор папки.", Toast.LENGTH_LONG).show()
+                outputPicker.launch(null)
+            }
+            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED -> {
+                pendingDirectPath = path
+                pendingDirectLabel = label
+                legacyOutputPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+            else -> persistDirectFolder(path, label)
+        }
+    }
+
     fun enqueueConversion() {
         QueueStore.setBitrate(context, bitrate)
         WorkManager.getInstance(context).enqueueUniqueWork(
@@ -210,7 +304,52 @@ private fun ConverterApp() {
     }
     LaunchedEffect(outputUri) {
         if (outputUri != null) outputName = withContext(Dispatchers.IO) {
-            DocumentFile.fromTreeUri(context, Uri.parse(outputUri))?.name ?: "Выбранная папка"
+            val directPath = OutputTarget.fileSystemPath(outputUri)
+            if (directPath != null) {
+                File(directPath).name.ifBlank { "Корень внутренней памяти" }
+            } else {
+                DocumentFile.fromTreeUri(context, Uri.parse(outputUri))?.name ?: "Выбранная папка"
+            }
+        }
+    }
+
+    LaunchedEffect(externalIntent) {
+        val incoming = externalIntent ?: return@LaunchedEffect
+        try {
+            val uri = extractIncomingM4aUri(incoming)
+            if (uri == null) {
+                Toast.makeText(context, "Не удалось получить выбранный M4A-файл.", Toast.LENGTH_LONG).show()
+            } else {
+                val displayName = withContext(Dispatchers.IO) { queryName(context, uri) }
+                if (!M4aFilePolicy.isM4aFileName(displayName) ||
+                    !M4aFilePolicy.acceptsMimeType(incoming.type)
+                ) {
+                    Toast.makeText(context, "Поддерживаются только файлы M4A (.m4a).", Toast.LENGTH_LONG).show()
+                } else {
+                    val importedFile = withContext(Dispatchers.IO) {
+                        copyIncomingM4a(context, uri, displayName)
+                    }
+                    val importedItem = AudioItem(
+                        UUID.randomUUID().toString(),
+                        Uri.fromFile(importedFile).toString(),
+                        displayName,
+                        importedFile.length()
+                    )
+                    queue.add(importedItem)
+                    persist()
+                    tab = 0
+                    enqueueConversion()
+                    Toast.makeText(context, "Перевожу в MP3: " + displayName, Toast.LENGTH_LONG).show()
+                }
+            }
+        } catch (error: Exception) {
+            Toast.makeText(
+                context,
+                error.message?.takeIf { it.isNotBlank() } ?: "Не удалось импортировать M4A-файл.",
+                Toast.LENGTH_LONG
+            ).show()
+        } finally {
+            onExternalIntentHandled(incoming)
         }
     }
 
@@ -256,7 +395,7 @@ private fun ConverterApp() {
                     else -> SettingsScreen(
                         bitrate, outputName, outputUri,
                         onBitrate = { bitrate = it; QueueStore.setBitrate(context, it) },
-                        onOutput = { outputPicker.launch(null) },
+                        onOutput = { showDestinationChooser = true },
                         onResetOutput = { outputUri = null; outputName = "Внутренняя память/Download/Конвертер м4а в мп3"; QueueStore.setOutputUri(context, null) }
                     )
                 }
@@ -269,6 +408,106 @@ private fun ConverterApp() {
         text = { Text("Готовые MP3 останутся на месте. Будут удалены только записи очереди.") },
         confirmButton = { ExpressiveTextButton("Очистить", Pink) { queue.clear(); persist(); showClear = false } },
         dismissButton = { ExpressiveTextButton("Отмена", Violet) { showClear = false } },
+        containerColor = Color(0xFF222238)
+    )
+    if (showDestinationChooser) AlertDialog(
+        onDismissRequest = { showDestinationChooser = false },
+        title = { Text("Куда сохранять MP3?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(
+                    "Можно выбрать Download, корень памяти или любую другую папку.",
+                    color = Muted,
+                    fontSize = 12.sp
+                )
+                OutlinedButton(
+                    onClick = {
+                        showDestinationChooser = false
+                        requestDirectFolder(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath,
+                            "Внутренняя память/Download"
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Icon(Icons.Default.Download, null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Text("Папка Download")
+                }
+                OutlinedButton(
+                    onClick = {
+                        showDestinationChooser = false
+                        requestDirectFolder(
+                            Environment.getExternalStorageDirectory().absolutePath,
+                            "Корень внутренней памяти"
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Icon(Icons.Default.Storage, null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Text("Корень телефона")
+                }
+                OutlinedButton(
+                    onClick = {
+                        showDestinationChooser = false
+                        outputPicker.launch(null)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Text("Другая папка")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { showDestinationChooser = false }) { Text("Закрыть") }
+        },
+        containerColor = Color(0xFF222238)
+    )
+    if (showAllFilesExplanation) AlertDialog(
+        onDismissRequest = {
+            showAllFilesExplanation = false
+            pendingDirectPath = null
+            pendingDirectLabel = null
+        },
+        title = { Text("Нужен полный доступ к файлам") },
+        text = {
+            Text(
+                "Чтобы сохранять прямо в Download или корень телефона на Android 11 и новее, Android требует специальное разрешение «Доступ ко всем файлам». Сейчас откроются системные настройки. Выдай разрешение только если согласен предоставить приложению этот доступ.",
+                color = Muted,
+                fontSize = 13.sp
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    showAllFilesExplanation = false
+                    val specific = Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + context.packageName)
+                    )
+                    try {
+                        allFilesAccessLauncher.launch(specific)
+                    } catch (_: Exception) {
+                        allFilesAccessLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }
+            ) { Text("Открыть настройки") }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    showAllFilesExplanation = false
+                    pendingDirectPath = null
+                    pendingDirectLabel = null
+                }
+            ) { Text("Отмена") }
+        },
         containerColor = Color(0xFF222238)
     )
 }
@@ -620,8 +859,8 @@ private fun SettingsScreen(bitrate: Int, outputName: String, outputUri: String?,
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("О приложении", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("Конвертер м4а в мп3 · 1.1.0", color = Violet, fontSize = 13.sp)
-                Text("Локальная пакетная конвертация, волновой индикатор Material 3 Expressive и встроенная проверка обновлений.", color = Muted, fontSize = 11.sp)
+                Text("Конвертер м4а в мп3 · 1.2.0", color = Violet, fontSize = 13.sp)
+                Text("Локальная пакетная конвертация M4A, выбор папки с расширенным доступом и встроенное обновление приложения.", color = Muted, fontSize = 11.sp)
             }
         }
     }
@@ -664,6 +903,38 @@ internal object QueueStore {
     fun setBitrate(context: android.content.Context, value: Int) { prefs(context).edit().putInt(KEY_BITRATE, value).apply() }
     fun outputUri(context: android.content.Context) = prefs(context).getString(KEY_OUTPUT, null)
     fun setOutputUri(context: android.content.Context, value: String?) { prefs(context).edit().putString(KEY_OUTPUT, value).apply() }
+}
+
+
+private fun extractIncomingM4aUri(intent: Intent): Uri? {
+    if (intent.action == Intent.ACTION_VIEW) return intent.data
+    if (intent.action == Intent.ACTION_SEND) {
+        val streamUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        return streamUri ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+    }
+    return null
+}
+
+private fun copyIncomingM4a(context: android.content.Context, sourceUri: Uri, displayName: String): File {
+    val directory = File(context.filesDir, "incoming_m4a")
+    if (!directory.exists() && !directory.mkdirs()) error("Не удалось создать временную папку для M4A.")
+    val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+    val destination = File(directory, UUID.randomUUID().toString() + "_" + safeName)
+    try {
+        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            destination.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("Файловый менеджер не передал доступ к M4A.")
+        if (!destination.isFile || destination.length() == 0L) error("Полученный M4A-файл пуст.")
+        return destination
+    } catch (error: Exception) {
+        destination.delete()
+        throw error
+    }
 }
 
 private fun queryName(context: android.content.Context, uri: Uri): String {

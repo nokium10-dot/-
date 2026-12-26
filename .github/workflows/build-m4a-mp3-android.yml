@@ -60,11 +60,11 @@ jobs:
           SOURCE_APK="m4a-to-mp3-android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$SOURCE_APK"
           mkdir -p output
-          cp "$SOURCE_APK" "output/M4A-to-MP3-Android-v1.1.0.apk"
+          cp "$SOURCE_APK" "output/M4A-to-MP3-Android-v1.2.0.apk"
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          apk = Path("output/M4A-to-MP3-Android-v1.1.0.apk")
+          apk = Path("output/M4A-to-MP3-Android-v1.2.0.apk")
           assert apk.stat().st_size > 15 * 1024 * 1024, f"APK unexpectedly small: {apk.stat().st_size}"
           with zipfile.ZipFile(apk) as z:
               bad = z.testzip()
@@ -76,14 +76,14 @@ jobs:
               assert any("/x86_64/" in n for n in native), "x86_64 FFmpeg native library missing"
           print(f"APK archive is valid: {apk.stat().st_size} bytes")
           PY
-          sha256sum "output/M4A-to-MP3-Android-v1.1.0.apk" | tee output/SHA256SUMS.txt
+          sha256sum "output/M4A-to-MP3-Android-v1.2.0.apk" | tee output/SHA256SUMS.txt
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: M4A-to-MP3-Android-APK-v1.1.0
+          name: M4A-to-MP3-Android-APK-v1.2.0
           path: |
-            output/M4A-to-MP3-Android-v1.1.0.apk
+            output/M4A-to-MP3-Android-v1.2.0.apk
             output/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
@@ -92,15 +92,15 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[android-release]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.1.0
-          name: Конвертер м4а в мп3 — Android 1.1.0
+          tag_name: android-v1.2.0
+          name: Конвертер м4а в мп3 — Android 1.2.0
           draft: false
           prerelease: false
           files: |
-            output/M4A-to-MP3-Android-v1.1.0.apk
+            output/M4A-to-MP3-Android-v1.2.0.apk
             output/SHA256SUMS.txt
           body: |
-            ## Конвертер м4а в мп3 — Android 1.1.0
+            ## Конвертер м4а в мп3 — Android 1.2.0
 
             Обновление интерфейса и встроенный механизм обновлений. APK подписан стабильным debug-ключом, сохранённым в GitHub Actions cache, чтобы следующие версии можно было устанавливать поверх предыдущих.
 
@@ -111,9 +111,13 @@ jobs:
             - Встроенная проверка новых Android-релизов GitHub, скачивание APK и запуск системного установщика Android.
             - Можно продолжать использовать выбор файлов/папок, очередь и сохранение в Download/Конвертер м4а в мп3.
             - До 75% доступных приложению логических CPU-ядер используются как лимит параллельных задач конвертации.
+            - Для Android 11+ добавлен запрашиваемый по выбору пользователя специальный доступ ко всем файлам при сохранении в Download или корень памяти; для остальных папок остаётся системный выбор SAF.
+            - Добавлены действия «Открыть с помощью» и «Поделиться» с подписью «Перевести в MP3» для M4A (audio/mp4, audio/x-m4a, application/x-m4a); остальные форматы проверяются и не ставятся в очередь.
+            - При импорте через файловый менеджер входной M4A безопасно копируется в закрытое хранилище приложения до фоновой конвертации.
+            - Исправлены пропорции иконки обновления и отступы карточки обновлений.
 
             Важно: при переходе с предыдущих APK, собранных временным ключом GitHub runner, может потребоваться один раз удалить старую версию и установить эту заново. Последующие обновления будут использовать сохранённую подпись.
 
-            Совместимость: Android 7.0 (API 24) и новее. В APK включены arm64-v8a и x86_64.
+            Совместимость: Android 7.0 (API 24) и новее. В APK включены arm64-v8a и x86_64. На Android 11+ сохранение в корень/Download просит специальное разрешение «Доступ ко всем файлам»; для прочих папок доступ выдаётся через системный пикер.
 
             Аудиодвижок: FFmpegKit Maintained audio 8.1.9, LGPL-3.0, LAME MP3 encoder.

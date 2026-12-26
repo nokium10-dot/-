@@ -39,3 +39,14 @@ Android 7.0 (API 24) и новее. Пакет FFmpegKit Maintained audio 8.1.9 
 - Official LinearWavyProgressIndicator for conversion and update download progress.
 - In-app GitHub release checker, APK download, and Android package installer handoff.
 - The updater uses HTTPS GitHub releases and only considers tags with the `android-v` prefix.
+
+
+## Android 1.2.0
+- Direct output to the phone's Download folder or internal-storage root with Android's All files access special permission on Android 11+.
+- Other folders continue to use the Storage Access Framework.
+- File-manager "Open with" / share targets for M4A types only, labeled "Перевести в MP3"; the activity validates the extension and MIME type before queueing.
+- Incoming M4A files are copied into app-private storage before a background worker starts, so temporary external URI grants do not expire mid-conversion.
+- Update card icon sizing and padding corrected.
+- Unit tests cover M4A extension/MIME filtering and filesystem output-target encoding.
+
+Android restricts the system document-tree picker from granting the internal-storage root and Download on Android 11+, so the app requests MANAGE_EXTERNAL_STORAGE only when the user explicitly selects one of those two direct-save destinations. This is a special settings grant, not a normal runtime permission. The user can deny it and keep using the normal folder picker.
