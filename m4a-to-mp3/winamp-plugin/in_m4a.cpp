@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <cstdio>
 
+#pragma comment(lib, "user32.lib")
+
 #define IN_UNICODE 0x0F000000
 #define IN_VER (IN_UNICODE | 0x100)
 #define WM_WA_MPEG_EOF (WM_USER + 2)
