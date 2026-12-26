@@ -7,7 +7,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
-using Microsoft.Win32;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
@@ -294,7 +293,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             : "Новых M4A-файлов не найдено.";
     }
 
-    private void Window_DragEnter(object sender, DragEventArgs e)
+    private void Window_DragEnter(object sender, System.Windows.DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop)
             ? DragDropEffects.Copy
@@ -302,7 +301,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         e.Handled = true;
     }
 
-    private async void Window_Drop(object sender, DragEventArgs e)
+    private async void Window_Drop(object sender, System.Windows.DragEventArgs e)
     {
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] dropped || dropped.Length == 0) return;
