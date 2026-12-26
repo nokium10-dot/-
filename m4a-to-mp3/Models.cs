@@ -56,7 +56,7 @@ public sealed class QueueEntry : INotifyPropertyChanged
     public string ProgressText => Progress > 0 && Progress < 100 ? Progress.ToString("0") + "%" : Status;
 
     [XmlIgnore]
-    public Brush StatusBrush => Status switch
+    public System.Windows.Media.Brush StatusBrush => Status switch
     {
         "Готово" => new SolidColorBrush(Color.FromRgb(143, 229, 213)),
         "Ошибка" or "Файл не найден" => new SolidColorBrush(Color.FromRgb(255, 181, 210)),
