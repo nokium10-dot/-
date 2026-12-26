@@ -19,51 +19,62 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up .NET 10
+      - name: Set up .NET SDK for legacy WPF target
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
 
-      - name: Download 64-bit FFmpeg and FFprobe
+      - name: Prepare Windows 7-compatible audio and framework dependencies
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path "m4a-to-mp3\publish" | Out-Null
+          New-Item -ItemType Directory -Force -Path "m4a-to-mp3\prerequisites" | Out-Null
           New-Item -ItemType Directory -Force -Path "output" | Out-Null
 
-          $archive = Join-Path $env:RUNNER_TEMP "ffmpeg-win64-gpl.zip"
-          $url = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-win64-gpl-9.1.zip"
-          Invoke-WebRequest -Uri $url -OutFile $archive
-          $extract = Join-Path $env:RUNNER_TEMP "ffmpeg-win64"
-          Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
+          # Pin the Gyan Essentials build that was published for legacy Windows.
+          $ffmpegArchive = Join-Path $env:RUNNER_TEMP "ffmpeg-7.0.1-essentials.zip"
+          $ffmpegUrl = "https://github.com/GyanD/codexffmpeg/releases/download/7.0.1/ffmpeg-7.0.1-essentials_build.zip"
+          Invoke-WebRequest -Uri $ffmpegUrl -OutFile $ffmpegArchive
+          if ((Get-Item $ffmpegArchive).Length -lt 20000000) { throw "FFmpeg archive is unexpectedly small." }
 
+          $extract = Join-Path $env:RUNNER_TEMP "ffmpeg-win64-7.0.1"
+          Expand-Archive -LiteralPath $ffmpegArchive -DestinationPath $extract -Force
           $ffmpeg = Get-ChildItem -Path $extract -Filter "ffmpeg.exe" -Recurse | Select-Object -First 1
           $ffprobe = Get-ChildItem -Path $extract -Filter "ffprobe.exe" -Recurse | Select-Object -First 1
-          if (-not $ffmpeg -or -not $ffprobe) { throw "FFmpeg or FFprobe was not found in the x64 archive." }
+          if (-not $ffmpeg -or -not $ffprobe) { throw "FFmpeg or FFprobe was not found in the Windows 7-compatible archive." }
 
           Copy-Item $ffmpeg.FullName "m4a-to-mp3\publish\ffmpeg.exe" -Force
           Copy-Item $ffprobe.FullName "m4a-to-mp3\publish\ffprobe.exe" -Force
 
-          $version = & "m4a-to-mp3\publish\ffmpeg.exe" -hide_banner -version 2>&1
-          if (($version -join [Environment]::NewLine) -notmatch "ffmpeg version n?9\.1") {
-            throw "Unexpected FFmpeg version: $($version -join ' ')"
+          $ffmpegVersion = & "m4a-to-mp3\publish\ffmpeg.exe" -hide_banner -version 2>&1
+          if (($ffmpegVersion -join [Environment]::NewLine) -notmatch "ffmpeg version 7\.0\.1") {
+            throw "Unexpected FFmpeg version: $($ffmpegVersion -join ' ')"
           }
           $encoderList = & "m4a-to-mp3\publish\ffmpeg.exe" -hide_banner -encoders 2>&1
           if (($encoderList -join [Environment]::NewLine) -notmatch "libmp3lame") {
             throw "The selected FFmpeg build does not contain the libmp3lame encoder."
           }
 
-      - name: Publish self-contained Windows application
+          # Official offline .NET Framework 4.6.1 installer, supported by Windows 7 SP1/8/8.1/10.
+          $frameworkInstaller = "m4a-to-mp3\prerequisites\NDP461-KB3102436-x86-x64-AllOS-ENU.exe"
+          $frameworkUrl = "https://download.microsoft.com/download/e/4/1/e4173890-a24a-4936-9fc9-af930fe3fa40/NDP461-KB3102436-x86-x64-AllOS-ENU.exe"
+          Invoke-WebRequest -Uri $frameworkUrl -OutFile $frameworkInstaller
+          if ((Get-Item $frameworkInstaller).Length -lt 50000000) { throw ".NET Framework 4.6.1 offline installer is unexpectedly small." }
+
+      - name: Publish Windows WPF application
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          dotnet publish "m4a-to-mp3\m4a-to-mp3.csproj" --configuration Release --runtime win-x64 --self-contained true --output "m4a-to-mp3\publish" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          dotnet publish "m4a-to-mp3\m4a-to-mp3.csproj" --configuration Release --output "m4a-to-mp3\publish"
 
           $app = "m4a-to-mp3\publish\M4A-to-MP3.exe"
-          if (-not (Test-Path $app)) { throw "Self-contained WPF application executable was not produced." }
+          if (-not (Test-Path $app)) { throw "WPF application executable was not produced." }
+          if (-not (Test-Path "m4a-to-mp3\publish\M4A-to-MP3.exe.config")) { throw "WPF application configuration is missing." }
+          if (-not (Test-Path "m4a-to-mp3\publish\Newtonsoft.Json.dll")) { throw "Newtonsoft.Json dependency is missing." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffmpeg.exe")) { throw "Bundled FFmpeg is missing." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffprobe.exe")) { throw "Bundled FFprobe is missing." }
-
+          Copy-Item "m4a-to-mp3\THIRD-PARTY-NOTICES.txt" "m4a-to-mp3\publish\THIRD-PARTY-NOTICES.txt" -Force
 
       - name: Build original Winamp Input plugin x86
         uses: ilammy/msvc-dev-cmd@v1
@@ -190,7 +201,7 @@ jobs:
           & $ffmpeg -hide_banner -loglevel error -i $testOutput -f null NUL
           if ($LASTEXITCODE -ne 0) { throw "The generated MP3 cannot be decoded." }
 
-          "FFmpeg 9.1 x64; FFprobe metadata scan; AAC M4A to MP3 320 kbit/s; MP3 decode validation: PASS" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "FFmpeg 7.0.1 x64; FFprobe metadata scan; AAC M4A to MP3 320 kbit/s; MP3 decode validation: PASS" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Install Inno Setup
         shell: pwsh
@@ -224,7 +235,7 @@ jobs:
       - name: Upload Winamp plugin artifact
         uses: actions/upload-artifact@v4
         with:
-          name: M4A-to-MP3-Winamp-Plugin-v2.0.1
+          name: M4A-to-MP3-Winamp-Plugin-v2.0.2
           path: output/M4A-to-MP3-Winamp-Plugin.zip
           if-no-files-found: error
           retention-days: 30
@@ -232,7 +243,7 @@ jobs:
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: M4A-to-MP3-Windows-Installer-v2.0.1
+          name: M4A-to-MP3-Windows-Installer-v2.0.2
           path: output/M4A-to-MP3-Setup.exe
           if-no-files-found: error
           retention-days: 30
@@ -241,8 +252,8 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[release]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.1
-          name: Конвертер м4а в мп3 — Windows 2.0.1
+          tag_name: v2.0.2
+          name: Конвертер м4а в мп3 — Windows 2.0.2
           draft: false
           prerelease: false
           make_latest: true
@@ -250,7 +261,7 @@ jobs:
             output/M4A-to-MP3-Setup.exe
             output/M4A-to-MP3-Winamp-Plugin.zip
           body: |
-            ## Конвертер м4а в мп3 — Windows 2.0.1
+            ## Конвертер м4а в мп3 — Windows 2.0.2
 
             Полностью обновлённая Windows-версия с интерфейсом Material 3 Expressive, близким к Android-приложению.
 
@@ -265,7 +276,7 @@ jobs:
             - Выбор сохранения рядом с исходниками или в общей папке.
             - Сохранение очереди и настроек между запусками; старое XML-хранилище совместимо с предыдущей версией.
             - Встроенная проверка Windows-релизов GitHub, загрузка нового установщика и обновление поверх текущей версии.
-            - Автономный x64-пакет: .NET 10, FFmpeg 9.1 и FFprobe включены в установщик.
+            - Windows x64: WPF на .NET Framework 4.6.1; офлайн-установщик Framework запускается только при отсутствии нужной версии. FFmpeg 7.0.1 и FFprobe включены в установщик.
             - Полный Winamp Input-плагин (Winamp 5.05 ANSI, x86 Unicode, x64 Unicode, FFmpeg/FFprobe) уже включён в установщик и устанавливается из настроек без интернета.
 
-            Требования: Windows 10 version 1809 или новее, x64. Пользовательские аудиофайлы обрабатываются локально.
+            Совместимость: Windows 7 SP1 x64, Windows 8/8.1 x64, Windows 10 и Windows 11 x64. Для старых систем .NET Framework 4.6.1 устанавливается офлайн. Существующий WPF-интерфейс и функции сохранены. Конвертация выполняется локально.
