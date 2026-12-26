@@ -4,7 +4,6 @@ on:
   push:
     paths:
       - 'app/**'
-      - 'editor/**'
       - 'pip/**'
       - 'phonelife/**'
       - 'build.gradle'
