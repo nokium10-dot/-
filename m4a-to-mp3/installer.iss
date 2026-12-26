@@ -12,7 +12,6 @@ DefaultDirName={autopf}\Конвертер м4а в мп3
 DefaultGroupName={#MyAppName}
 OutputDir=..\output
 OutputBaseFilename=Конвертер-м4а-в-мп3-Setup
-SetupIconFile=converter.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -21,7 +20,6 @@ ArchitecturesInstallIn64BitMode=x64
 MinVersion=6.1
 UninstallDisplayName={#MyAppName}
 DisableProgramGroupPage=yes
-LicenseFile=THIRD-PARTY-NOTICES.txt
 CloseApplications=yes
 RestartApplications=no
 
