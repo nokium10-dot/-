@@ -106,7 +106,16 @@ static std::wstring ToWide(const wchar_t *value)
 static std::wstring InputPath(char *value)
 {
     if (!value) return {};
+#ifdef WINAMP_LEGACY_ANSI
+    int needed = MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, value, -1, nullptr, 0);
+    if (needed <= 0) return {};
+    std::wstring result((size_t)needed - 1, L'\0');
+    if (MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, value, -1, result.data(), needed) <= 0)
+        return {};
+    return result;
+#else
     return ToWide(reinterpret_cast<const wchar_t *>(value));
+#endif
 }
 
 static bool EndsWithM4a(const std::wstring &path)
@@ -423,8 +432,12 @@ static void GetFileInfo(char *file, char *title, int *lengthMs)
         std::wstring name = path;
         size_t slash = name.find_last_of(L"\\/");
         if (slash != std::wstring::npos) name = name.substr(slash + 1);
+#ifdef WINAMP_LEGACY_ANSI
+        WideCharToMultiByte(CP_ACP, 0, name.c_str(), -1, title, MAX_PATH, nullptr, nullptr);
+#else
         wchar_t *wideTitle = reinterpret_cast<wchar_t *>(title);
         wcsncpy_s(wideTitle, 260, name.c_str(), _TRUNCATE);
+#endif
     }
     if (lengthMs) *lengthMs = ProbeLengthMs(path);
 }
@@ -527,7 +540,11 @@ static void SetPan(int pan) { if (g_mod.outMod && g_mod.outMod->SetPan) g_mod.ou
 
 extern "C" __declspec(dllexport) In_Module *winampGetInModule2()
 {
+#ifdef WINAMP_LEGACY_ANSI
+    g_mod.version = 0x100;
+#else
     g_mod.version = IN_VER;
+#endif
     g_mod.description = g_description;
     g_mod.hMainWindow = nullptr;
     g_mod.hDllInstance = nullptr;
