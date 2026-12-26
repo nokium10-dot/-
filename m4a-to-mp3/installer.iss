@@ -1,6 +1,6 @@
 ; Конвертер м4а в мп3 — Windows · Material 3 Expressive
 #define MyAppName "Конвертер м4а в мп3"
-#define MyAppVersion "2.0.2"
+#define MyAppVersion "2.0.3"
 #define MyAppPublisher "pirtech"
 #define FrameworkInstaller "NDP461-KB3102436-x86-x64-AllOS-ENU.exe"
 
@@ -39,7 +39,7 @@ Type: files; Name: "{app}\Конвертер м4а в мп3.exe"
 
 [Files]
 ; Install every output produced by the .NET Framework WPF publish, including Newtonsoft.Json
-; and the Winamp plugin bundle. Existing queue/settings in %APPDATA% are untouched.
+; Existing queue/settings in %APPDATA% are untouched.
 Source: "publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Offline .NET Framework prerequisite. It is extracted only when the target PC needs it.
 Source: "prerequisites\{#FrameworkInstaller}"; DestDir: "{tmp}"; Flags: dontcopy

@@ -341,21 +341,6 @@
                                             Background="#2BB8A7FF" VerticalAlignment="Center" Click="CheckUpdates_Click"/>
                                 </Grid>
                             </Border>
-                            <Border CornerRadius="26" Padding="20" Background="#C31F2033" Margin="0,0,0,14">
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="WINAMP INPUT PLUGIN" Foreground="#8FE5D5" FontSize="10" FontWeight="Bold"/>
-                                        <TextBlock Text="M4A прямо в Winamp" FontSize="17" FontWeight="Bold" Margin="0,7,0,2"/>
-                                        <TextBlock Text="В комплекте · Winamp 5.05 / x86 / x64 · AAC / ALAC" Foreground="#AAA9BE" FontSize="11"/>
-                                        <TextBlock Text="{Binding WinampPluginStatus}" Foreground="#8FE5D5" FontSize="10" Margin="0,7,0,0"/>
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Content="Установить плагин" Style="{StaticResource QuietButton}"
-                                            Background="{StaticResource MintGradient}" Foreground="#101B22"
-                                            VerticalAlignment="Center" Margin="14,0,0,0"
-                                            Click="InstallWinampPlugin_Click"/>
-                                </Grid>
-                            </Border>
                             <Border CornerRadius="26" Padding="20" Background="#C31F2033">
                                 <StackPanel>
                                     <TextBlock Text="О ПРИЛОЖЕНИИ" Foreground="#AAA9BE" FontSize="10" FontWeight="Bold"/>

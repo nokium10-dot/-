@@ -73,107 +73,10 @@ jobs:
           if (-not (Test-Path "m4a-to-mp3\publish\Newtonsoft.Json.dll")) { throw "Newtonsoft.Json dependency is missing." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffmpeg.exe")) { throw "Bundled FFmpeg is missing." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffprobe.exe")) { throw "Bundled FFprobe is missing." }
+          [xml]$runtimeConfig = Get-Content "m4a-to-mp3\publish\M4A-to-MP3.exe.config" -Raw
+          $runtimeSku = $runtimeConfig.configuration.startup.supportedRuntime.sku
+          if ($runtimeSku -ne ".NETFramework,Version=v4.6.1") { throw "Runtime config does not match the .NET Framework 4.6.1 target: $runtimeSku" }
           Copy-Item "m4a-to-mp3\THIRD-PARTY-NOTICES.txt" "m4a-to-mp3\publish\THIRD-PARTY-NOTICES.txt" -Force
-
-      - name: Build original Winamp Input plugin x86
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x86
-
-      - name: Compile Winamp Input DLL x86
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory -Force -Path "m4a-to-mp3\winamp-plugin\dist\x86" | Out-Null
-          Push-Location "m4a-to-mp3\winamp-plugin"
-          try {
-            cl /nologo /std:c++17 /EHsc /O2 /MT /LD "in_m4a.cpp" /link /DEF:"in_m4a.def" /OUT:"dist\x86\in_m4a.dll"
-            if ($LASTEXITCODE -ne 0) { throw "Winamp x86 plugin compilation failed." }
-          }
-          finally { Pop-Location }
-
-      - name: Compile classic ANSI Winamp Input DLL x86 for Winamp 5.05
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory -Force -Path "m4a-to-mp3\winamp-plugin\dist\x86-ansi" | Out-Null
-          Push-Location "m4a-to-mp3\winamp-plugin"
-          try {
-            cl /nologo /std:c++17 /EHsc /O2 /MT /LD /DWINAMP_LEGACY_ANSI "in_m4a.cpp" /link /DEF:"in_m4a.def" /OUT:"dist\x86-ansi\in_m4a.dll"
-            if ($LASTEXITCODE -ne 0) { throw "Classic ANSI Winamp 5.05 plugin compilation failed." }
-          }
-          finally { Pop-Location }
-
-      - name: Configure Visual Studio x64 compiler
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-
-      - name: Compile Winamp Input DLL x64
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory -Force -Path "m4a-to-mp3\winamp-plugin\dist\x64" | Out-Null
-          Push-Location "m4a-to-mp3\winamp-plugin"
-          try {
-            cl /nologo /std:c++17 /EHsc /O2 /MT /LD "in_m4a.cpp" /link /DEF:"in_m4a.def" /OUT:"dist\x64\in_m4a.dll"
-            if ($LASTEXITCODE -ne 0) { throw "Winamp x64 plugin compilation failed." }
-          }
-          finally { Pop-Location }
-
-      - name: Package Winamp plugin for both architectures
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $dist = "m4a-to-mp3\winamp-plugin\dist"
-          Copy-Item "m4a-to-mp3\publish\ffmpeg.exe" "$dist\in_m4a_ffmpeg.exe" -Force
-          Copy-Item "m4a-to-mp3\publish\ffprobe.exe" "$dist\in_m4a_ffprobe.exe" -Force
-          foreach ($dll in @("$dist\x86\in_m4a.dll", "$dist\x86-ansi\in_m4a.dll", "$dist\x64\in_m4a.dll")) {
-            if (-not (Test-Path $dll)) { throw "Missing Winamp plugin DLL: $dll" }
-            $exports = & dumpbin /nologo /exports $dll 2>&1
-            if (($exports -join [Environment]::NewLine) -notmatch "winampGetInModule2") { throw "Winamp plugin entry point is missing: $dll" }
-          }
-          @"
-          M4A Input for Winamp — pirtech
-          =================================
-          Original Winamp Input plugin. Supports .m4a (AAC and ALAC) through FFmpeg.\n          x86 DLL uses the legacy ANSI ABI for Winamp 2.x/5.05; x64 DLL uses Unicode ABI for newer players.
-          Features: duration probe, seek, pause/resume, stereo 16-bit PCM at 44.1 kHz.
-          x86 modern Winamp: Unicode Input API; x86-ansi: classic Winamp 5.05 API.
-          x64: Unicode Input API.
-
-          Installation:
-          1. Close Winamp.
-          2. Open the folder that contains winamp.exe.
-          3. Choose x86-ansi for Winamp 5.05 and older classic builds; x86 for
-             modern 32-bit Winamp; x64 for modern 64-bit Winamp.
-          4. Copy the selected DLL into its Plugins folder.
-          4. Copy in_m4a_ffmpeg.exe and in_m4a_ffprobe.exe next to in_m4a.dll.
-          5. Start Winamp and play a .m4a file.
-
-          The x64 FFmpeg helper also works with 32-bit Winamp on 64-bit Windows. The x86 DLL is compiled with the legacy ANSI Input ABI for older Winamp 5.05 builds.
-          This plugin is an independent implementation; it does not replace
-          Winamp's other input plugins.
-          "@ | Set-Content -Path "$dist\README.txt" -Encoding utf8
-          $zip = "output\M4A-to-MP3-Winamp-Plugin.zip"
-          if (Test-Path $zip) { Remove-Item $zip -Force }
-          Compress-Archive -Path "$dist\*" -DestinationPath $zip -CompressionLevel Optimal
-          if ((Get-Item $zip).Length -lt 10000000) { throw "Winamp plugin package is unexpectedly small." }
-
-          # Keep a complete copy beside the app so plugin installation works offline.
-          $bundleDir = "m4a-to-mp3\publish\WinampPlugin"
-          New-Item -ItemType Directory -Force -Path $bundleDir | Out-Null
-          $bundledZip = Join-Path $bundleDir "M4A-to-MP3-Winamp-Plugin.zip"
-          Copy-Item $zip $bundledZip -Force
-          if (-not (Test-Path $bundledZip)) { throw "The offline Winamp plugin bundle was not copied into publish output." }
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $verify = [System.IO.Compression.ZipFile]::OpenRead($bundledZip)
-          try {
-            $entries = @($verify.Entries | ForEach-Object { $_.FullName })
-            foreach ($required in @("x86-ansi/in_m4a.dll", "x86/in_m4a.dll", "x64/in_m4a.dll", "in_m4a_ffmpeg.exe", "in_m4a_ffprobe.exe")) {
-              if ($entries -notcontains $required) { throw "Offline Winamp bundle is missing $required" }
-            }
-          }
-          finally { $verify.Dispose() }
 
       - name: Audio conversion, probe and progress smoke tests
         shell: pwsh
@@ -220,7 +123,6 @@ jobs:
           $ErrorActionPreference = "Stop"
           $iscc = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Inno Setup*" -Filter "ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
           if (-not $iscc -or -not (Test-Path $iscc)) { throw "Inno Setup compiler was not found." }
-          if (-not (Test-Path "m4a-to-mp3\publish\WinampPlugin\M4A-to-MP3-Winamp-Plugin.zip")) { throw "Bundled offline Winamp plugin ZIP is missing." }
 
           Push-Location "m4a-to-mp3"
           try {
@@ -237,18 +139,10 @@ jobs:
           $summary = "Installer: " + $installer.Name + [Environment]::NewLine + "Size: " + $installer.Length + " bytes" + [Environment]::NewLine + "SHA-256: " + $hash
           $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
-      - name: Upload Winamp plugin artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: M4A-to-MP3-Winamp-Plugin-v2.0.2
-          path: output/M4A-to-MP3-Winamp-Plugin.zip
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: M4A-to-MP3-Windows-Installer-v2.0.2
+          name: M4A-to-MP3-Windows-Installer-v2.0.3
           path: output/M4A-to-MP3-Setup.exe
           if-no-files-found: error
           retention-days: 30
@@ -257,16 +151,15 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[release]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.2
-          name: Конвертер м4а в мп3 — Windows 2.0.2
+          tag_name: v2.0.3
+          name: Конвертер м4а в мп3 — Windows 2.0.3
           draft: false
           prerelease: false
           make_latest: true
           files: |
             output/M4A-to-MP3-Setup.exe
-            output/M4A-to-MP3-Winamp-Plugin.zip
           body: |
-            ## Конвертер м4а в мп3 — Windows 2.0.2
+            ## Конвертер м4а в мп3 — Windows 2.0.3
 
             Полностью обновлённая Windows-версия с интерфейсом Material 3 Expressive, близким к Android-приложению.
 
@@ -282,6 +175,6 @@ jobs:
             - Сохранение очереди и настроек между запусками; старое XML-хранилище совместимо с предыдущей версией.
             - Встроенная проверка Windows-релизов GitHub, загрузка нового установщика и обновление поверх текущей версии.
             - Windows x64: WPF на .NET Framework 4.6.1; офлайн-установщик Framework запускается только при отсутствии нужной версии. FFmpeg 7.0.1 и FFprobe включены в установщик.
-            - Полный Winamp Input-плагин (Winamp 5.05 ANSI, x86 Unicode, x64 Unicode, FFmpeg/FFprobe) уже включён в установщик и устанавливается из настроек без интернета.
+            - Winamp Input-плагин в эту версию не включён; он будет подготовлен и опубликован отдельно.
 
             Совместимость: Windows 7 SP1 x64, Windows 8/8.1 x64, Windows 10 и Windows 11 x64. Для старых систем .NET Framework 4.6.1 устанавливается офлайн. Существующий WPF-интерфейс и функции сохранены. Конвертация выполняется локально.
