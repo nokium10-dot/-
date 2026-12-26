@@ -169,9 +169,11 @@ private fun ConverterApp() {
             containerColor = Color.Transparent,
             bottomBar = {
                 NavigationBar(containerColor = Color(0xEE171725), tonalElevation = 0.dp) {
-                    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Главная") })
-                    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Очередь") })
-                    NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Tune, null) }, label = { Text("Настройки") })
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        NavigationAction("Главная", Icons.Default.Home, tab == 0, Violet, Modifier.weight(1f)) { tab = 0 }
+                        NavigationAction("Очередь", Icons.Default.LibraryMusic, tab == 1, Mint, Modifier.weight(1f)) { tab = 1 }
+                        NavigationAction("Настройки", Icons.Default.Tune, tab == 2, Pink, Modifier.weight(1f)) { tab = 2 }
+                    }
                 }
             }
         ) { padding ->
@@ -213,8 +215,8 @@ private fun ConverterApp() {
         onDismissRequest = { showClear = false },
         title = { Text("Очистить очередь?") },
         text = { Text("Готовые MP3 останутся на месте. Будут удалены только записи очереди.") },
-        confirmButton = { TextButton(onClick = { queue.clear(); persist(); showClear = false }) { Text("Очистить") } },
-        dismissButton = { TextButton(onClick = { showClear = false }) { Text("Отмена") } },
+        confirmButton = { ExpressiveTextButton("Очистить", Pink) { queue.clear(); persist(); showClear = false } },
+        dismissButton = { ExpressiveTextButton("Отмена", Violet) { showClear = false } },
         containerColor = Color(0xFF222238)
     )
 }
@@ -311,6 +313,88 @@ private fun HomeScreen(
     }
 }
 
+
+@Composable
+private fun NavigationAction(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp))
+            .background(if (selected) tint.copy(alpha = .16f) else Color.Transparent)
+            .softGlow(tint, onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(icon, null, tint = if (selected) tint else Muted, modifier = Modifier.size(20.dp))
+        Text(label, color = if (selected) Color.White else Muted, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun IconActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    tint: Color,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    size: androidx.compose.ui.unit.Dp = 44.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 20.dp
+) {
+    val tapModifier = if (enabled) Modifier.softGlow(tint, onClick) else Modifier
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(15.dp))
+            .background(tint.copy(alpha = if (enabled) .10f else .035f))
+            .then(tapModifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, description, tint = if (enabled) tint else Muted.copy(alpha = .4f), modifier = Modifier.size(iconSize))
+    }
+}
+
+@Composable
+private fun ExpressiveTextButton(
+    text: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier.clip(RoundedCornerShape(15.dp))
+            .background(tint.copy(alpha = .10f))
+            .border(1.dp, tint.copy(alpha = .22f), RoundedCornerShape(15.dp))
+            .softGlow(tint, onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text, color = tint, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun BitrateChip(value: Int, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(44.dp).clip(RoundedCornerShape(15.dp))
+            .background(if (selected) Violet.copy(alpha = .20f) else Color(0xFF28283D))
+            .border(1.dp, if (selected) Violet.copy(alpha = .55f) else Color.Transparent, RoundedCornerShape(15.dp))
+            .softGlow(Violet, onClick)
+            .padding(horizontal = 9.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (selected) {
+            Icon(Icons.Default.Check, null, tint = Violet, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(3.dp))
+        }
+        Text(value.toString(), color = if (selected) Color.White else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 @Composable
 private fun StatPill(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     Column(modifier.clip(RoundedCornerShape(18.dp)).background(color.copy(alpha = .09f)).padding(horizontal = 10.dp, vertical = 10.dp)) {
@@ -356,8 +440,8 @@ private fun QueueScreen(queue: List<AudioItem>, running: Boolean, onRemove: (Aud
                 Text("Очередь", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Text(queue.size.toString() + " файлов · порядок обработки", color = Muted, fontSize = 12.sp)
             }
-            IconButton(onClick = onAdd) { Icon(Icons.Default.Add, "Добавить", tint = Violet) }
-            IconButton(onClick = onClear, enabled = queue.isNotEmpty()) { Icon(Icons.Default.ClearAll, "Очистить", tint = Pink) }
+            IconActionButton(Icons.Default.Add, "Добавить", Violet, onAdd)
+            IconActionButton(Icons.Default.ClearAll, "Очистить", Pink, onClear, enabled = queue.isNotEmpty())
         }
         if (queue.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -391,7 +475,7 @@ private fun QueueRow(item: AudioItem, onRemove: () -> Unit) {
                 Text(formatSize(item.size) + " · " + item.status, color = tint, fontSize = 11.sp)
                 if (item.output.isNotBlank()) Text(item.output, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = onRemove) { Icon(Icons.Default.Delete, "Удалить", tint = Muted, modifier = Modifier.size(19.dp)) }
+            IconActionButton(Icons.Default.Delete, "Удалить", Muted, onRemove, size = 40.dp, iconSize = 18.dp)
         }
     }
 }
@@ -413,8 +497,7 @@ private fun SettingsScreen(bitrate: Int, outputName: String, outputUri: String?,
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(128, 192, 256, 320).forEach { value ->
-                        FilterChip(selected = bitrate == value, onClick = { onBitrate(value) }, label = { Text(value.toString()) }, modifier = Modifier.weight(1f),
-                            leadingIcon = if (bitrate == value) ({ Icon(Icons.Default.Check, null, Modifier.size(15.dp)) }) else null)
+                        BitrateChip(value, selected = bitrate == value, modifier = Modifier.weight(1f)) { onBitrate(value) }
                     }
                 }
                 Text("320 кбит/с — максимальный битрейт MP3.", color = Muted, fontSize = 11.sp)
@@ -432,7 +515,7 @@ private fun SettingsScreen(bitrate: Int, outputName: String, outputUri: String?,
                     }
                 }
                 ExpressiveButton("Выбрать папку", Icons.Default.FolderOpen, Mint, Modifier.fillMaxWidth(), onOutput, outlined = true)
-                if (outputUri != null) TextButton(onClick = onResetOutput, modifier = Modifier.align(Alignment.End)) { Text("Сбросить папку") }
+                if (outputUri != null) ExpressiveTextButton("Сбросить папку", Pink, Modifier.align(Alignment.End), onResetOutput)
                 Text("По умолчанию: Documents приложения.", color = Muted, fontSize = 11.sp)
             }
         }
