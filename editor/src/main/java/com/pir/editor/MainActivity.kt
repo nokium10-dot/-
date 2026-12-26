@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 ),
                 motionScheme = MotionScheme.expressive()
             ) {
-                Surface(color = Bg) { EditorScreen() }
+                Surface(color = Bg) { PIRWorkspace() }
             }
         }
     }
