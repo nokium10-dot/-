@@ -109,10 +109,10 @@ static std::wstring InputPath(char *value)
 #ifdef WINAMP_LEGACY_ANSI
     int needed = MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, value, -1, nullptr, 0);
     if (needed <= 0) return {};
-    std::wstring result((size_t)needed - 1, L'\0');
-    if (MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, value, -1, result.data(), needed) <= 0)
+    std::vector<wchar_t> buffer((size_t)needed);
+    if (MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, value, -1, buffer.data(), needed) <= 0)
         return {};
-    return result;
+    return std::wstring(buffer.data());
 #else
     return ToWide(reinterpret_cast<const wchar_t *>(value));
 #endif
