@@ -36,6 +36,7 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0"
+          echo "Android SDK 37.0 is ready for PIR Editor."
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
