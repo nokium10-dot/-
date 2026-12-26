@@ -465,7 +465,8 @@ static int Play(char *filename)
     ResetEvent(g_stopEvent);
 
     if (!g_mod.outMod || !g_mod.outMod->Open) return 1;
-    g_mod.is_seekable = 1;\n    int latency = g_mod.outMod->Open(44100, 2, 16, -1, -1);
+    g_mod.is_seekable = 1;
+    int latency = g_mod.outMod->Open(44100, 2, 16, -1, -1);
     if (latency < 0) return 1;
     if (g_mod.SAVSAInit) g_mod.SAVSAInit(latency, 44100);
     if (g_mod.VSASetInfo) g_mod.VSASetInfo(44100, 2);
