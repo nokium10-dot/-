@@ -761,14 +761,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 pluginRelease.AssetUrl, archivePath, progress, CancellationToken.None, pluginRelease.Sha256);
 
             string architecture = ReadExecutableArchitecture(playerExe);
+            bool legacyAnsi = architecture == "x86" && IsClassicWinamp(playerExe);
+            string pluginVariant = legacyAnsi ? "x86-ansi" : architecture;
             string pluginFolder = Path.Combine(winampRoot, "Plugins");
             Directory.CreateDirectory(pluginFolder);
 
             using (ZipArchive archive = ZipFile.OpenRead(archivePath))
             {
-                string dllEntryName = architecture + "/in_m4a.dll";
+                string dllEntryName = pluginVariant + "/in_m4a.dll";
                 ZipArchiveEntry dllEntry = archive.GetEntry(dllEntryName)
-                    ?? throw new InvalidDataException("В пакете не найдена DLL для " + architecture + ".");
+                    ?? throw new InvalidDataException("В пакете не найдена DLL для " + pluginVariant + ".");
 
                 ExtractEntry(dllEntry, Path.Combine(pluginFolder, "in_m4a.dll"));
                 ExtractEntry(archive.GetEntry("in_m4a_ffmpeg.exe")
@@ -785,11 +787,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             try { File.Delete(archivePath); } catch { }
             UpdateOverlay.Visibility = Visibility.Collapsed;
-            WinampPluginStatus = "Установлен · " + architecture + " · v" + pluginRelease.Version;
+            WinampPluginStatus = "Установлен · " + pluginVariant + " · v" + pluginRelease.Version;
             MessageBox.Show(this,
                 "Оригинальный M4A Input-плагин установлен.\n\n"
                 + "Папка: " + pluginFolder + "\n"
-                + "Архитектура Winamp: " + architecture + "\n\n"
+                + "Вариант: " + pluginVariant + (legacyAnsi ? " (совместимость с Winamp 5.05 Pro)" : "") + "\n\n"
                 + "Запусти Winamp и открой M4A-файл обычным способом.",
                 "Winamp-плагин установлен", MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -855,6 +857,25 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Path.Combine(pf64, "WACUP")
         };
         return common.FirstOrDefault(x => FindWinampExecutable(x) is not null);
+    }
+
+    private static bool IsClassicWinamp(string executablePath)
+    {
+        try
+        {
+            FileVersionInfo version = FileVersionInfo.GetVersionInfo(executablePath);
+            int major = version.FileMajorPart;
+            int minor = version.FileMinorPart;
+
+            // Winamp 5.05 uses the classic ANSI Input API. The Unicode API is
+            // used by later Winamp builds; unknown version resources default
+            // to ANSI for 32-bit players to maximize old-player compatibility.
+            return major == 0 || major < 5 || (major == 5 && minor < 32);
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static string ReadExecutableArchitecture(string executablePath)
