@@ -18,6 +18,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,16 +58,20 @@ private val Accent = Color(0xFF9B8CFF)
 private val Muted = Color(0xFF9BA4B8)
 
 class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(
+            MaterialExpressiveTheme(
                 colorScheme = darkColorScheme(
-                    primary = Accent,
-                    secondary = Color(0xFF42D6C8),
+                    primary = Color(0xFFB7A7FF),
+                    onPrimary = Color(0xFF21134F),
+                    secondary = Color(0xFF78DCCB),
+                    tertiary = Color(0xFFFFB86B),
                     background = Bg,
                     surface = Panel
-                )
+                ),
+                motionScheme = MotionScheme.expressive()
             ) {
                 Surface(color = Bg) { EditorScreen() }
             }
@@ -94,6 +105,7 @@ private fun EditorScreen() {
     var status by remember { mutableStateOf("Импортируй видео, затем добавь свой аудиотрек") }
     var exporting by remember { mutableStateOf(false) }
     var currentPositionMs by remember { mutableLongStateOf(0L) }
+    var workspaceMode by remember { mutableStateOf("Монтаж") }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -266,10 +278,37 @@ private fun EditorScreen() {
         ) {
             Column {
                 Text("PIR EDITOR", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
-                Text("MOBILE VIDEO WORKSTATION", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                Text("EXPRESSIVE VIDEO STUDIO", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
             }
-            Surface(color = Panel2, shape = RoundedCornerShape(50)) {
-                Text("BETA 1.1", color = Accent, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
+            Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(50)) {
+                Text("2.1", color = MaterialTheme.colorScheme.onTertiaryContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp))
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("Монтаж", "Музыка", "Эффекты", "Текст").forEach { mode ->
+                ToggleButton(
+                    checked = workspaceMode == mode,
+                    onCheckedChange = { checked -> if (checked) workspaceMode = mode },
+                    buttonSize = ToggleButtonSize.Small,
+                    icon = {
+                        Icon(
+                            when (mode) {
+                                "Монтаж" -> Icons.Default.Movie
+                                "Музыка" -> Icons.Default.MusicNote
+                                "Эффекты" -> Icons.Default.AutoAwesome
+                                else -> Icons.Default.TextFields
+                            },
+                            contentDescription = null
+                        )
+                    }
+                ) {
+                    Text(mode)
+                }
             }
         }
 
@@ -323,41 +362,62 @@ private fun EditorScreen() {
                         Text("Добавь клип, чтобы начать", color = Muted, fontSize = 11.sp)
                     }
                 }
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                    content = {
+                        IconButton(
+                            onClick = {
+                                if (videoUri != null) {
+                                    videoPlayer.seekTo((videoPlayer.currentPosition - 5000L).coerceAtLeast(trimStartMs))
+                                }
+                            }
+                        ) { Icon(Icons.Default.Replay5, contentDescription = "Назад на 5 секунд") }
+                        IconButton(
+                            onClick = {
+                                if (videoPlayer.isPlaying) {
+                                    videoPlayer.pause()
+                                    musicPlayer.pause()
+                                    playing = false
+                                } else if (videoUri != null) {
+                                    if (videoPlayer.currentPosition < trimStartMs || videoPlayer.currentPosition >= trimEndMs) {
+                                        videoPlayer.seekTo(trimStartMs)
+                                    }
+                                    videoPlayer.play()
+                                    playing = true
+                                }
+                            }
+                        ) {
+                            Icon(
+                                if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (playing) "Пауза" else "Воспроизвести"
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (videoUri != null) {
+                                    videoPlayer.seekTo((videoPlayer.currentPosition + 5000L).coerceAtMost(trimEndMs))
+                                }
+                            }
+                        ) { Icon(Icons.Default.Forward5, contentDescription = "Вперёд на 5 секунд") }
+                    }
+                )
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(formatTime(currentPositionMs), color = Color.White, fontSize = 11.sp)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClick = { videoPlayer.seekTo((videoPlayer.currentPosition - 5000L).coerceAtLeast(trimStartMs)) }) {
-                        Icon(Icons.Default.Replay5, null, tint = Color.White)
-                    }
-                    FilledIconButton(
-                        onClick = {
-                            if (videoPlayer.isPlaying) {
-                                videoPlayer.pause()
-                                musicPlayer.pause()
-                                playing = false
-                            } else if (videoUri != null) {
-                                if (videoPlayer.currentPosition < trimStartMs || videoPlayer.currentPosition >= trimEndMs) {
-                                    videoPlayer.seekTo(trimStartMs)
-                                }
-                                videoPlayer.play()
-                                playing = true
-                            }
-                        },
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)
-                    ) {
-                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White)
-                    }
-                    IconButton(onClick = { videoPlayer.seekTo((videoPlayer.currentPosition + 5000L).coerceAtMost(trimEndMs)) }) {
-                        Icon(Icons.Default.Forward5, null, tint = Color.White)
-                    }
-                }
+                Text(formatTime(currentPositionMs), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Text(formatTime(durationMs), color = Muted, fontSize = 11.sp)
             }
+            LinearWavyProgressIndicator(
+                progress = {
+                    if (durationMs <= 0L) 0f
+                    else (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
         }
 
         Text(status, color = Muted, fontSize = 11.sp)
@@ -531,7 +591,7 @@ private fun EditorScreen() {
                     )
                 }
             }
-            Text("Выбрано: $preset", color = Accent, fontSize = 11.sp)
+            Text("Выбран режим: $workspaceMode · пресет: $preset", color = Accent, fontSize = 11.sp)
             Text(
                 "Профили Zoom / Spin / Shake меняют кадр предпросмотра. Остальные названия — наборы для будущих эффектов и переходов; они пока не являются полноценными GPU-фильтрами.",
                 color = Muted,
