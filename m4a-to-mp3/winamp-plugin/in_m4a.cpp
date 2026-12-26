@@ -421,7 +421,7 @@ static void GetFileInfo(char *file, char *title, int *lengthMs)
         std::wstring name = path;
         size_t slash = name.find_last_of(L"\\/");
         if (slash != std::wstring::npos) name = name.substr(slash + 1);
-        int needed = WideCharToMultiByte(CP_ACP, 0, name.c_str(), -1, title, 2048, nullptr, nullptr);
+        int needed = WideCharToMultiByte(CP_ACP, 0, name.c_str(), -1, title, MAX_PATH, nullptr, nullptr);
         if (!needed) title[0] = 0;
     }
     if (lengthMs) *lengthMs = ProbeLengthMs(path);
@@ -464,7 +464,7 @@ static int Play(char *filename)
     g_paused.store(0);
     ResetEvent(g_stopEvent);
 
-    int latency = g_mod.outMod->Open(44100, 2, 16, -1, -1);
+    if (!g_mod.outMod || !g_mod.outMod->Open) return 1;\n    g_mod.is_seekable = 1;\n    int latency = g_mod.outMod->Open(44100, 2, 16, -1, -1);
     if (latency < 0) return 1;
     if (g_mod.SAVSAInit) g_mod.SAVSAInit(latency, 44100);
     if (g_mod.VSASetInfo) g_mod.VSASetInfo(44100, 2);
@@ -526,55 +526,47 @@ static void SetInfo(int bitrate, int samplerate, int stereo, int synched)
     (void)bitrate; (void)samplerate; (void)stereo; (void)synched;
 }
 
-static In_Module g_modInit =
-{
-    IN_VER,
-    g_description,
-    nullptr,
-    nullptr,
-    g_extensions,
-    1,
-    1,
-    Config,
-    About,
-    Init,
-    Quit,
-    GetFileInfo,
-    InfoBox,
-    IsOurFile,
-    Play,
-    Pause,
-    UnPause,
-    IsPaused,
-    Stop,
-    GetLength,
-    GetOutputTime,
-    SetOutputTime,
-    SetVolume,
-    SetPan,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    SetInfo,
-    nullptr
-};
-
 extern "C" __declspec(dllexport) In_Module *winampGetInModule2()
 {
-    return &g_modInit;
+    g_mod.version = IN_VER;
+    g_mod.description = g_description;
+    g_mod.hMainWindow = nullptr;
+    g_mod.hDllInstance = nullptr;
+    g_mod.FileExtensions = g_extensions;
+    g_mod.is_seekable = 1;
+    g_mod.UsesOutputPlug = 1;
+    g_mod.Config = Config;
+    g_mod.About = About;
+    g_mod.Init = Init;
+    g_mod.Quit = Quit;
+    g_mod.GetFileInfo = GetFileInfo;
+    g_mod.InfoBox = InfoBox;
+    g_mod.IsOurFile = IsOurFile;
+    g_mod.Play = Play;
+    g_mod.Pause = Pause;
+    g_mod.UnPause = UnPause;
+    g_mod.IsPaused = IsPaused;
+    g_mod.Stop = Stop;
+    g_mod.GetLength = GetLength;
+    g_mod.GetOutputTime = GetOutputTime;
+    g_mod.SetOutputTime = SetOutputTime;
+    g_mod.SetVolume = SetVolume;
+    g_mod.SetPan = SetPan;
+    g_mod.SAVSAInit = nullptr;
+    g_mod.SAVSADeInit = nullptr;
+    g_mod.SAAddPCMData = nullptr;
+    g_mod.SAGetMode = nullptr;
+    g_mod.SAAdd = nullptr;
+    g_mod.VSAAddPCMData = nullptr;
+    g_mod.VSAGetMode = nullptr;
+    g_mod.VSAAdd = nullptr;
+    g_mod.VSASetInfo = nullptr;
+    g_mod.dsp_isactive = nullptr;
+    g_mod.dsp_dosamples = nullptr;
+    g_mod.EQSet = nullptr;
+    g_mod.SetInfo = SetInfo;
+    g_mod.outMod = nullptr;
+    return &g_mod;
 }
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
