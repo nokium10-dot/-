@@ -14,13 +14,13 @@
             <Setter Property="Foreground" Value="#AAA9BE"/>
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="CharacterSpacing" Value="140"/>
+            
         </Style>
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="#AAA9BE"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="CharacterSpacing" Value="130"/>
+            
             <Setter Property="Margin" Value="0,0,0,12"/>
         </Style>
         <Style x:Key="CardButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
