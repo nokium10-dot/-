@@ -14,7 +14,7 @@ android {
     }
     sourceSets {
         main {
-            assets.srcDir(phoneLifeAssets)
+            assets.srcDir(phoneLifeAssets.get().asFile)
         }
     }
     compileOptions {
