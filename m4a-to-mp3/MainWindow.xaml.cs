@@ -14,6 +14,8 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Xml.Serialization;
+using System.Windows.Interop;
+using Forms = System.Windows.Forms;
 
 namespace M4aToMp3;
 
@@ -51,7 +53,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string VersionAndUpdateStatus { get => _versionAndUpdateStatus; private set { _versionAndUpdateStatus = value; OnPropertyChanged(); } }
     private string _winampPluginStatus = "Встроен в установщик · доступна офлайн-установка";
     public string WinampPluginStatus { get => _winampPluginStatus; private set { _winampPluginStatus = value; OnPropertyChanged(); } }
-    public double OverallProgress { get => _overallProgress; private set { _overallProgress = Math.Clamp(value, 0, 100); OnPropertyChanged(); OnPropertyChanged(nameof(OverallProgressText)); } }
+    public double OverallProgress { get => _overallProgress; private set { _overallProgress = Math.Max(0, Math.Min(100, value)); OnPropertyChanged(); OnPropertyChanged(nameof(OverallProgressText)); } }
     public bool IsBusy
     {
         get => _isBusy;
@@ -139,6 +141,31 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         OverallProgress = 100d * Math.Min(_runItemCount, completed + partial) / _runItemCount;
     }
 
+    private string? BrowseForFolder(string title, string? initialFolder)
+    {
+        using (var dialog = new Forms.FolderBrowserDialog())
+        {
+            dialog.Description = title;
+            dialog.ShowNewFolderButton = true;
+            if (!string.IsNullOrWhiteSpace(initialFolder) && Directory.Exists(initialFolder))
+                dialog.SelectedPath = initialFolder;
+
+            IntPtr ownerHandle = new WindowInteropHelper(this).Handle;
+            Forms.DialogResult result = dialog.ShowDialog(new FormsWindow(ownerHandle));
+            return result == Forms.DialogResult.OK ? dialog.SelectedPath : null;
+        }
+    }
+
+    private sealed class FormsWindow : Forms.IWin32Window
+    {
+        public IntPtr Handle { get; private set; }
+
+        public FormsWindow(IntPtr handle)
+        {
+            Handle = handle;
+        }
+    }
+
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         _ = CheckForUpdatesAsync(false);
@@ -218,18 +245,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private async void AddFolder_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog
-        {
-            Title = "Выберите папку с M4A-файлами",
-            Multiselect = false
-        };
-        if (dialog.ShowDialog(this) != true) return;
+        string? selectedFolder = BrowseForFolder(
+            "Выберите папку с M4A-файлами",
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        if (string.IsNullOrWhiteSpace(selectedFolder)) return;
 
         try
         {
             RunStatusText = "Ищу M4A во вложенных папках…";
             string[] paths = await Task.Run(() =>
-                Directory.EnumerateFiles(dialog.FolderName, "*", SearchOption.AllDirectories)
+                Directory.EnumerateFiles(selectedFolder, "*", SearchOption.AllDirectories)
                     .Where(x => string.Equals(Path.GetExtension(x), ".m4a", StringComparison.OrdinalIgnoreCase))
                     .ToArray());
             AddPaths(paths);
@@ -424,17 +449,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OpenOutputPicker_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog
-        {
-            Title = "Выберите папку для готовых MP3",
-            FolderName = Directory.Exists(_state.OutputDirectory)
-                ? _state.OutputDirectory
-                : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            Multiselect = false
-        };
-        if (dialog.ShowDialog(this) != true) return;
+        string initialFolder = Directory.Exists(_state.OutputDirectory)
+            ? _state.OutputDirectory
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string? selectedFolder = BrowseForFolder("Выберите папку для готовых MP3", initialFolder);
+        if (string.IsNullOrWhiteSpace(selectedFolder)) return;
         _state.SaveNextToSource = false;
-        _state.OutputDirectory = dialog.FolderName;
+        _state.OutputDirectory = selectedFolder;
         _loadingState = true;
         SameFolderRadio.IsChecked = false;
         CustomFolderRadio.IsChecked = true;
@@ -704,14 +725,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         string? winampRoot = FindWinampRoot();
         if (string.IsNullOrWhiteSpace(winampRoot))
         {
-            var dialog = new OpenFolderDialog
-            {
-                Title = "Выбери папку установки Winamp или WACUP",
-                FolderName = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                Multiselect = false
-            };
-            if (dialog.ShowDialog(this) != true) return;
-            winampRoot = dialog.FolderName;
+            string? selectedFolder = BrowseForFolder(
+                "Выбери папку установки Winamp или WACUP",
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86));
+            if (string.IsNullOrWhiteSpace(selectedFolder)) return;
+            winampRoot = selectedFolder;
         }
 
         string? playerExe = FindWinampExecutable(winampRoot);
