@@ -421,8 +421,8 @@ static void GetFileInfo(char *file, char *title, int *lengthMs)
         std::wstring name = path;
         size_t slash = name.find_last_of(L"\\/");
         if (slash != std::wstring::npos) name = name.substr(slash + 1);
-        int needed = WideCharToMultiByte(CP_ACP, 0, name.c_str(), -1, title, MAX_PATH, nullptr, nullptr);
-        if (!needed) title[0] = 0;
+        wchar_t *wideTitle = reinterpret_cast<wchar_t *>(title);
+        wcsncpy_s(wideTitle, 260, name.c_str(), _TRUNCATE);
     }
     if (lengthMs) *lengthMs = ProbeLengthMs(path);
 }
