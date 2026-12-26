@@ -39,7 +39,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         private const val CHANNEL_ID = "m4a_converter"
         private const val NOTIFICATION_ID = 4107
         private const val PROGRESS_PREFS = "m4a_conversion_progress"
-        private const val MUSIC_FOLDER = "Конвертер м4а в мп3"
+        private const val DOWNLOADS_FOLDER = "Конвертер м4а в мп3"
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -257,15 +257,15 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveToPublicMusicMediaStore(source, base)
+            saveToPublicDownloadsMediaStore(source, base)
         } else {
-            saveToLegacyPublicMusic(source, base)
+            saveToLegacyPublicDownloads(source, base)
         }
     }
 
-    private fun saveToPublicMusicMediaStore(source: File, base: String): String {
+    private fun saveToPublicDownloadsMediaStore(source: File, base: String): String {
         val resolver = applicationContext.contentResolver
-        val relativePath = Environment.DIRECTORY_MUSIC + "/" + MUSIC_FOLDER + "/"
+        val relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + DOWNLOADS_FOLDER + "/"
         var candidate = base + ".mp3"
         var suffix = 2
 
@@ -273,7 +273,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             val selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " +
                 MediaStore.MediaColumns.RELATIVE_PATH + "=?"
             return resolver.query(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 arrayOf(MediaStore.MediaColumns._ID),
                 selection,
                 arrayOf(name, relativePath),
@@ -293,11 +293,11 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("Android не смог создать MP3 в общей папке Music")
+            ?: error("Android не смог создать MP3 в общей папке Download")
         try {
             resolver.openOutputStream(uri, "w")?.use { output ->
                 source.inputStream().use { it.copyTo(output) }
-            } ?: error("Не удалось записать MP3 в общую память")
+            } ?: error("Не удалось записать MP3 в общую папку Download")
             val publish = ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }
@@ -310,11 +310,11 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     @Suppress("DEPRECATION")
-    private fun saveToLegacyPublicMusic(source: File, base: String): String {
-        val music = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
-        val directory = File(music, MUSIC_FOLDER)
+    private fun saveToLegacyPublicDownloads(source: File, base: String): String {
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val directory = File(downloads, DOWNLOADS_FOLDER)
         if (!directory.exists() && !directory.mkdirs()) {
-            error("Не удалось создать папку Music/" + MUSIC_FOLDER)
+            error("Не удалось создать папку Download/" + DOWNLOADS_FOLDER)
         }
         var target = File(directory, base + ".mp3")
         var suffix = 2
