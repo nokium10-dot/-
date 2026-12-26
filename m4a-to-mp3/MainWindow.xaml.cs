@@ -49,7 +49,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string OverallProgressText => _overallProgress.ToString("0") + "%";
     public string RunStatusText { get => _runStatusText; private set { _runStatusText = value; OnPropertyChanged(); } }
     public string VersionAndUpdateStatus { get => _versionAndUpdateStatus; private set { _versionAndUpdateStatus = value; OnPropertyChanged(); } }
-    private string _winampPluginStatus = "Ещё не установлен · можно установить отсюда";
+    private string _winampPluginStatus = "Встроен в установщик · доступна офлайн-установка";
     public string WinampPluginStatus { get => _winampPluginStatus; private set { _winampPluginStatus = value; OnPropertyChanged(); } }
     public double OverallProgress { get => _overallProgress; private set { _overallProgress = Math.Clamp(value, 0, 100); OnPropertyChanged(); OnPropertyChanged(nameof(OverallProgressText)); } }
     public bool IsBusy
@@ -734,31 +734,51 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
-        UpdateTitle.Text = "Загрузка Winamp Input";
-        UpdateDescription.Text = "Получаю оригинальный M4A-декодер pirtech с GitHub Releases.";
-        UpdateProgressBar.Visibility = Visibility.Visible;
+        string bundledArchive = Path.Combine(AppContext.BaseDirectory,
+            "WinampPlugin", "M4A-to-MP3-Winamp-Plugin.zip");
+        string? downloadedArchive = null;
+        bool useBundledPlugin = File.Exists(bundledArchive);
+        Version pluginVersion = AppVersion.Parsed;
+
+        UpdateTitle.Text = useBundledPlugin ? "Установка Winamp Input" : "Загрузка Winamp Input";
+        UpdateDescription.Text = useBundledPlugin
+            ? "Плагин уже входит в конвертер. Установка доступна без интернета."
+            : "Встроенный пакет не найден. Попробую получить последнюю версию с GitHub.";
+        UpdateProgressBar.Visibility = useBundledPlugin ? Visibility.Collapsed : Visibility.Visible;
         UpdateProgressBar.Value = 0;
         UpdateProgressText.Visibility = Visibility.Visible;
-        UpdateProgressText.Text = "Проверка релиза…";
+        UpdateProgressText.Text = useBundledPlugin
+            ? "Используется встроенный пакет · офлайн"
+            : "Проверка релиза…";
         UpdateActionButton.Visibility = Visibility.Collapsed;
         UpdateOverlay.Visibility = Visibility.Visible;
 
         try
         {
-            UpdateInfo? pluginRelease = await UpdateService.GetLatestWinampPluginReleaseAsync();
-            if (pluginRelease is null)
-                throw new InvalidOperationException("В Windows GitHub Releases пока нет ZIP-пакета Winamp-плагина.");
-
-            string archivePath = Path.Combine(Path.GetTempPath(),
-                "M4A-to-MP3-Winamp-Plugin-" + pluginRelease.Version + ".zip");
-            var progress = new Progress<double>(value =>
+            string archivePath;
+            if (useBundledPlugin)
             {
-                UpdateProgressBar.Value = value;
-                UpdateProgressText.Text = "Загружаю плагин · " + value.ToString("0") + "%";
-            });
+                archivePath = bundledArchive;
+            }
+            else
+            {
+                UpdateInfo? pluginRelease = await UpdateService.GetLatestWinampPluginReleaseAsync();
+                if (pluginRelease is null)
+                    throw new InvalidOperationException("Встроенный пакет отсутствует, а ZIP-пакет Winamp-плагина не найден в GitHub Releases.");
 
-            await UpdateService.DownloadInstallerAsync(
-                pluginRelease.AssetUrl, archivePath, progress, CancellationToken.None, pluginRelease.Sha256);
+                pluginVersion = pluginRelease.Version;
+                downloadedArchive = Path.Combine(Path.GetTempPath(),
+                    "M4A-to-MP3-Winamp-Plugin-" + pluginRelease.Version + "-" + Guid.NewGuid().ToString("N") + ".zip");
+                var progress = new Progress<double>(value =>
+                {
+                    UpdateProgressBar.Value = value;
+                    UpdateProgressText.Text = "Загружаю плагин · " + value.ToString("0") + "%";
+                });
+
+                await UpdateService.DownloadInstallerAsync(
+                    pluginRelease.AssetUrl, downloadedArchive, progress, CancellationToken.None, pluginRelease.Sha256);
+                archivePath = downloadedArchive;
+            }
 
             string architecture = ReadExecutableArchitecture(playerExe);
             bool legacyAnsi = architecture == "x86" && IsClassicWinamp(playerExe);
@@ -772,35 +792,46 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 ZipArchiveEntry dllEntry = archive.GetEntry(dllEntryName)
                     ?? throw new InvalidDataException("В пакете не найдена DLL для " + pluginVariant + ".");
 
+                ZipArchiveEntry ffmpegEntry = archive.GetEntry("in_m4a_ffmpeg.exe")
+                    ?? throw new InvalidDataException("В пакете отсутствует FFmpeg-helper.");
+                ZipArchiveEntry ffprobeEntry = archive.GetEntry("in_m4a_ffprobe.exe")
+                    ?? throw new InvalidDataException("В пакете отсутствует FFprobe-helper.");
+
                 ExtractEntry(dllEntry, Path.Combine(pluginFolder, "in_m4a.dll"));
-                ExtractEntry(archive.GetEntry("in_m4a_ffmpeg.exe")
-                    ?? throw new InvalidDataException("В пакете отсутствует FFmpeg-helper."),
-                    Path.Combine(pluginFolder, "in_m4a_ffmpeg.exe"));
-                ExtractEntry(archive.GetEntry("in_m4a_ffprobe.exe")
-                    ?? throw new InvalidDataException("В пакете отсутствует FFprobe-helper."),
-                    Path.Combine(pluginFolder, "in_m4a_ffprobe.exe"));
+                ExtractEntry(ffmpegEntry, Path.Combine(pluginFolder, "in_m4a_ffmpeg.exe"));
+                ExtractEntry(ffprobeEntry, Path.Combine(pluginFolder, "in_m4a_ffprobe.exe"));
 
                 ZipArchiveEntry? readme = archive.GetEntry("README.txt");
                 if (readme is not null)
                     ExtractEntry(readme, Path.Combine(pluginFolder, "M4A-Input-README.txt"));
             }
 
-            try { File.Delete(archivePath); } catch { }
+            if (downloadedArchive is not null)
+            {
+                try { File.Delete(downloadedArchive); } catch { }
+            }
+
             UpdateOverlay.Visibility = Visibility.Collapsed;
-            WinampPluginStatus = "Установлен · " + pluginVariant + " · v" + pluginRelease.Version;
+            WinampPluginStatus = "Установлен · " + pluginVariant + " · v" + pluginVersion;
             MessageBox.Show(this,
                 "Оригинальный M4A Input-плагин установлен.\n\n"
                 + "Папка: " + pluginFolder + "\n"
-                + "Вариант: " + pluginVariant + (legacyAnsi ? " (совместимость с Winamp 5.05 Pro)" : "") + "\n\n"
+                + "Вариант: " + pluginVariant + (legacyAnsi ? " (совместимость с Winamp 5.05 Pro)" : "") + "\n"
+                + "Источник: " + (useBundledPlugin ? "встроенный пакет, интернет не потребовался." : "GitHub Releases.") + "\n\n"
                 + "Запусти Winamp и открой M4A-файл обычным способом.",
                 "Winamp-плагин установлен", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
+            if (downloadedArchive is not null)
+            {
+                try { File.Delete(downloadedArchive); } catch { }
+            }
+
             UpdateOverlay.Visibility = Visibility.Collapsed;
             WinampPluginStatus = "Не удалось установить: " + ex.Message;
             MessageBox.Show(this,
-                "Не удалось скачать или установить Winamp-плагин.\n\n" + ex.Message,
+                "Не удалось установить Winamp Input-плагин.\n\n" + ex.Message,
                 "Ошибка установки плагина", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
