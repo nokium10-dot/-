@@ -14,9 +14,11 @@
 
 #ifdef WINAMP_LEGACY_ANSI
 #define IN_VER 0x100
+using in_char = char;
 #else
 #define IN_UNICODE 0x0F000000
 #define IN_VER (IN_UNICODE | 0x100)
+using in_char = wchar_t;
 #endif
 #define WM_WA_MPEG_EOF (WM_USER + 2)
 
@@ -47,20 +49,20 @@ struct Out_Module
 struct In_Module
 {
     int version;
-    char *description;
+    in_char *description;
     HWND hMainWindow;
     HINSTANCE hDllInstance;
-    char *FileExtensions;
+    in_char *FileExtensions;
     int is_seekable;
     int UsesOutputPlug;
     void (*Config)(HWND);
     void (*About)(HWND);
     void (*Init)();
     void (*Quit)();
-    void (*GetFileInfo)(char *, char *, int *);
-    int (*InfoBox)(char *, HWND);
-    int (*IsOurFile)(char *);
-    int (*Play)(char *);
+    void (*GetFileInfo)(in_char *, in_char *, int *);
+    int (*InfoBox)(in_char *, HWND);
+    int (*IsOurFile)(in_char *);
+    int (*Play)(in_char *);
     void (*Pause)();
     void (*UnPause)();
     int (*IsPaused)();
@@ -88,8 +90,13 @@ struct In_Module
 
 static HMODULE g_module = nullptr;
 static In_Module g_mod{};
-static char g_description[] = "pirtech M4A Input Decoder 1.0 — FFmpeg based";
-static char g_extensions[] = "m4a\0MPEG-4 Audio (AAC / ALAC)\0\0";
+#ifdef WINAMP_LEGACY_ANSI
+static in_char g_description[] = "pirtech M4A Input Decoder 2.0 — FFmpeg based";
+static in_char g_extensions[] = "m4a\0MPEG-4 Audio (AAC / ALAC)\0\0";
+#else
+static in_char g_description[] = L"pirtech M4A Input Decoder 2.0 — FFmpeg based";
+static in_char g_extensions[] = L"m4a\0MPEG-4 Audio (AAC / ALAC)\0\0";
+#endif
 static HANDLE g_thread = nullptr;
 static HANDLE g_stopEvent = nullptr;
 static std::atomic<LONG> g_paused{0};
@@ -107,7 +114,7 @@ static std::wstring ToWide(const wchar_t *value)
     return value ? std::wstring(value) : std::wstring();
 }
 
-static std::wstring InputPath(char *value)
+static std::wstring InputPath(const in_char *value)
 {
     if (!value) return {};
 #ifdef WINAMP_LEGACY_ANSI
@@ -428,7 +435,7 @@ static void Quit()
     if (g_lockReady) { DeleteCriticalSection(&g_stateLock); g_lockReady = false; }
 }
 
-static void GetFileInfo(char *file, char *title, int *lengthMs)
+static void GetFileInfo(in_char *file, in_char *title, int *lengthMs)
 {
     std::wstring path = file ? InputPath(file) : g_currentFile;
     if (title)
@@ -440,14 +447,13 @@ static void GetFileInfo(char *file, char *title, int *lengthMs)
         WideCharToMultiByte(CP_ACP, 0, name.c_str(), -1, title, MAX_PATH, nullptr, nullptr);
         title[MAX_PATH - 1] = '\0';
 #else
-        wchar_t *wideTitle = reinterpret_cast<wchar_t *>(title);
-        wcsncpy_s(wideTitle, 260, name.c_str(), _TRUNCATE);
+        wcsncpy_s(title, 260, name.c_str(), _TRUNCATE);
 #endif
     }
     if (lengthMs) *lengthMs = ProbeLengthMs(path);
 }
 
-static int InfoBox(char *file, HWND parent)
+static int InfoBox(in_char *file, HWND parent)
 {
     std::wstring path = file ? InputPath(file) : g_currentFile;
     int length = ProbeLengthMs(path);
@@ -459,13 +465,13 @@ static int InfoBox(char *file, HWND parent)
     return 0;
 }
 
-static int IsOurFile(char *filename)
+static int IsOurFile(in_char *filename)
 {
     if (!filename) return 0;
     return EndsWithM4a(InputPath(filename)) ? 1 : 0;
 }
 
-static int Play(char *filename)
+static int Play(in_char *filename)
 {
     if (!filename) return -1;
     std::wstring path = InputPath(filename);
