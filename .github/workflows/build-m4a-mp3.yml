@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -18,32 +18,32 @@ jobs:
         uses: actions/checkout@v4
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
-      - name: Download FFmpeg and Windows prerequisites
+      - name: Download Win7-compatible FFmpeg and .NET prerequisite
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path "m4a-to-mp3\bin\Release" | Out-Null
           New-Item -ItemType Directory -Force -Path "m4a-to-mp3\redist" | Out-Null
-          New-Item -ItemType Directory -Force -Path "m4a-to-mp3\ucrt" | Out-Null
           New-Item -ItemType Directory -Force -Path "output" | Out-Null
-          $ffmpegZip = Join-Path $env:RUNNER_TEMP "ffmpeg-win32.zip"
-          $ffmpegUrl = "https://github.com/defisym/FFmpeg-Builds-Win32/releases/download/latest/ffmpeg-n7.1-latest-win32-gpl-7.1.zip"
+          $ffmpegZip = Join-Path $env:RUNNER_TEMP "ffmpeg-win32-win7.zip"
+          $ffmpegUrl = "https://github.com/sudo-nautilus/FFmpeg-Builds-Win32/releases/download/latest/ffmpeg-n6.0-latest-win32-gpl-6.0.zip"
           Invoke-WebRequest -Uri $ffmpegUrl -OutFile $ffmpegZip
           $extract = Join-Path $env:RUNNER_TEMP "ffmpeg-extract"
           Expand-Archive -LiteralPath $ffmpegZip -DestinationPath $extract -Force
           $ffmpeg = Get-ChildItem -Path $extract -Filter "ffmpeg.exe" -Recurse | Select-Object -First 1
           if (-not $ffmpeg) { throw "ffmpeg.exe was not found in the downloaded archive." }
           Copy-Item $ffmpeg.FullName "m4a-to-mp3\bin\Release\ffmpeg.exe" -Force
+          $version = & "m4a-to-mp3\bin\Release\ffmpeg.exe" -hide_banner -version 2>&1
+          if (($version -join [Environment]::NewLine) -notmatch "ffmpeg version 6\.0") {
+            throw "Unexpected FFmpeg version: $($version -join ' ')"
+          }
           $encoderList = & "m4a-to-mp3\bin\Release\ffmpeg.exe" -hide_banner -encoders 2>&1
           if (($encoderList -join [Environment]::NewLine) -notmatch "libmp3lame") {
             throw "The selected FFmpeg build does not contain the libmp3lame encoder."
           }
           $dotnetUrl = "https://download.microsoft.com/download/f/3/a/f3a6af84-da23-40a5-8d1c-49cc10c8e76f/NDP48-x86-x64-AllOS-ENU.exe"
           Invoke-WebRequest -Uri $dotnetUrl -OutFile "m4a-to-mp3\redist\NDP48-x86-x64-AllOS-ENU.exe"
-          $ucrtX86 = "https://download.microsoft.com/download/4/f/e/4fe73868-5edd-4b47-8b33-ce1bb7b2b16a/Windows6.1-KB2999226-x86.msu"
-          $ucrtX64 = "https://download.microsoft.com/download/1/1/5/11565a9a-ea09-4f0a-a57e-520d5d138140/Windows6.1-KB2999226-x64.msu"
-          Invoke-WebRequest -Uri $ucrtX86 -OutFile "m4a-to-mp3\ucrt\Windows6.1-KB2999226-x86.msu"
-          Invoke-WebRequest -Uri $ucrtX64 -OutFile "m4a-to-mp3\ucrt\Windows6.1-KB2999226-x64.msu"
+
       - name: Build application
         shell: pwsh
         run: |
@@ -54,6 +54,24 @@ jobs:
           if (-not (Test-Path "m4a-to-mp3\bin\Release\Конвертер м4а в мп3.exe")) {
             throw "Application executable was not produced."
           }
+
+      - name: Audio conversion smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ffmpeg = (Resolve-Path "m4a-to-mp3\bin\Release\ffmpeg.exe").Path
+          $testInput = Join-Path $env:RUNNER_TEMP "converter-smoke-test.m4a"
+          $testOutput = Join-Path $env:RUNNER_TEMP "converter-smoke-test.mp3"
+          & $ffmpeg -hide_banner -loglevel error -f lavfi -i "sine=frequency=440:duration=2" -c:a aac -b:a 192k -y $testInput
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $testInput)) { throw "Could not generate test M4A." }
+          & $ffmpeg -hide_banner -loglevel error -i $testInput -map 0:a:0 -vn -c:a libmp3lame -b:a 320k -map_metadata 0 -id3v2_version 3 -y $testOutput
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $testOutput)) { throw "M4A to MP3 test conversion failed." }
+          if ((Get-Item $testOutput).Length -lt 1000) { throw "The generated MP3 is unexpectedly small." }
+          & $ffmpeg -hide_banner -loglevel error -i $testOutput -f null NUL
+          if ($LASTEXITCODE -ne 0) { throw "The generated MP3 cannot be decoded." }
+          "FFmpeg 6.0 x86; M4A generation; MP3 encoding at 320 kbit/s; MP3 decode test: PASS" |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -62,11 +80,13 @@ jobs:
           path: msbuild.log
           if-no-files-found: ignore
           retention-days: 7
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
+
       - name: Build EXE installer
         shell: pwsh
         run: |
@@ -81,12 +101,45 @@ jobs:
           finally {
             Pop-Location
           }
-          $installer = Get-ChildItem "output" -Filter "*.exe" | Select-Object -First 1
+          $installer = Get-ChildItem "output" -Filter "M4A-to-MP3-Setup.exe" | Select-Object -First 1
           if (-not $installer) { throw "Setup EXE was not created." }
-      - name: Upload installer
+          if ($installer.Length -lt 10000000) { throw "Setup EXE is unexpectedly small." }
+          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash
+          $summary = "Installer: " + $installer.Name + [Environment]::NewLine + "Size: " + $installer.Length + " bytes" + [Environment]::NewLine + "SHA-256: " + $hash
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Converter-M4A-to-MP3-Setup
-          path: output/*.exe
+          name: M4A-to-MP3-Windows-Installer
+          path: output/M4A-to-MP3-Setup.exe
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish public GitHub release
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[release]')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Конвертер м4а в мп3 — 1.0.0
+          draft: false
+          prerelease: false
+          files: output/M4A-to-MP3-Setup.exe
+          body: |
+            Конвертер м4а в мп3 — версия 1.0.0
+
+            Скачайте M4A-to-MP3-Setup.exe и запустите файл.
+
+            Возможности:
+            - Пакетный выбор M4A-файлов без заданного лимита.
+            - Добавление папки и перетаскивание файлов.
+            - MP3 320 / 256 / 192 / 128 кбит/с.
+            - Сохранение рядом с исходниками или в выбранную папку.
+            - Защита от перезаписи файлов.
+            - Сохранение очереди и настроек между запусками.
+
+            Совместимость: Windows 7 SP1 и новее. Для Windows 7 нужен .NET Framework 4.8; установщик содержит его офлайн-пакет. На Windows 7 с устаревшими обновлениями могут потребоваться официальные обновления Microsoft для поддержки SHA-2 перед установкой .NET 4.8.
+
+            Пакет содержит FFmpeg 6.0 x86 из сборки, заявляющей поддержку Windows 7 и новее. В CI выполняется автоматический smoke-test создания M4A, кодирования MP3 320 кбит/с и чтения MP3.
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
