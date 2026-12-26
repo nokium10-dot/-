@@ -1,0 +1,494 @@
+<Window x:Class="M4aToMp3.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Конвертер м4а в мп3"
+        Width="1160" Height="870" MinWidth="900" MinHeight="690"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="True" AllowDrop="True"
+        DragEnter="Window_DragEnter" Drop="Window_Drop"
+        Loaded="Window_Loaded" Closing="Window_Closing">
+    <Window.Resources>
+        <Style x:Key="TinyEyebrow" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#AAA9BE"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="CharacterSpacing" Value="140"/>
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#AAA9BE"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="CharacterSpacing" Value="130"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="CardButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+            <Setter Property="Background" Value="#B91E2031"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style x:Key="OptionButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+            <Setter Property="Background" Value="#20FFFFFF"/>
+            <Setter Property="Padding" Value="13,12"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="WindowFrame" CornerRadius="30" BorderThickness="1"
+            BorderBrush="#4C77708F" Background="{StaticResource AppBackground}"
+            Effect="{StaticResource SoftShadow}" SnapsToDevicePixels="True">
+        <Grid ClipToBounds="True">
+            <Grid x:Name="MainSurface">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="68"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="78"/>
+                </Grid.RowDefinitions>
+
+                <!-- Custom app bar -->
+                <Grid Grid.Row="0" Background="#B91A192B" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Margin="18,12,0,12" Width="42" Height="42"
+                            CornerRadius="15" Background="{StaticResource VioletGradient}">
+                        <TextBlock Text="♫" FontSize="24" FontWeight="Bold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <TextBlock Text="M4A  →  MP3" FontSize="17" FontWeight="ExtraBold"/>
+                        <TextBlock Text="AUDIO WORKSPACE  ·  EXPRESSIVE" FontSize="9"
+                                   Foreground="#8FE5D5" FontWeight="Bold" CharacterSpacing="145"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <Button Width="38" Height="34" Style="{StaticResource QuietButton}" Background="Transparent"
+                                Padding="0" Content="—" FontSize="18" Click="Minimize_Click"/>
+                        <Button Width="38" Height="34" Style="{StaticResource QuietButton}" Background="Transparent"
+                                Padding="0" Content="□" FontSize="14" Click="Maximize_Click"/>
+                        <Button Width="38" Height="34" Style="{StaticResource QuietButton}" Background="#33FF8DAD"
+                                Padding="0" Content="×" FontSize="18" Click="Close_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Pages -->
+                <Grid Grid.Row="1">
+                    <ScrollViewer x:Name="HomePage" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled" Visibility="Visible">
+                        <StackPanel MaxWidth="980" HorizontalAlignment="Center"
+                                    Margin="32,25,32,28">
+                            <Border CornerRadius="30" Padding="22" BorderThickness="1"
+                                    BorderBrush="#5C77708F" Background="#CC29243F">
+                                <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="8" Opacity=".12" Color="#000000"/></Border.Effect>
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="ТВОЯ ОЧЕРЕДЬ" Style="{StaticResource TinyEyebrow}"/>
+                                            <TextBlock Text="{Binding QueueCount, StringFormat={}{0} файлов}"
+                                                       FontSize="29" FontWeight="ExtraBold" Margin="0,5,0,0"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Width="58" Height="58" CornerRadius="22"
+                                                Background="#2EB8A7FF" VerticalAlignment="Center">
+                                            <TextBlock Text="♫" Foreground="#B8A7FF" FontSize="29"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
+                                    <Grid Margin="0,17,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" CornerRadius="20" Background="#178FE5D5" Padding="13" Margin="0,0,7,0">
+                                            <StackPanel><TextBlock Text="{Binding DoneCount}" Foreground="#8FE5D5" FontSize="21" FontWeight="Bold"/><TextBlock Text="Готово" Foreground="#AAA9BE" FontSize="11"/></StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="1" CornerRadius="20" Background="#17FFB5D2" Padding="13" Margin="4,0,4,0">
+                                            <StackPanel><TextBlock Text="{Binding WaitingCount}" Foreground="#FFB5D2" FontSize="21" FontWeight="Bold"/><TextBlock Text="Ожидают" Foreground="#AAA9BE" FontSize="11"/></StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="2" CornerRadius="20" Background="#19B8A7FF" Padding="13" Margin="7,0,0,0">
+                                            <StackPanel><TextBlock Text="MP3" Foreground="#B8A7FF" FontSize="21" FontWeight="Bold"/><TextBlock Text="Формат" Foreground="#AAA9BE" FontSize="11"/></StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <StackPanel Margin="0,16,0,0" Visibility="{Binding ProgressVisibility}">
+                                        <Grid>
+                                            <TextBlock Text="КОНВЕРТАЦИЯ В ПРОЦЕССЕ" FontSize="10" FontWeight="Bold" CharacterSpacing="70"/>
+                                            <TextBlock Text="{Binding OverallProgressText}" Foreground="#8FE5D5"
+                                                       FontWeight="ExtraBold" FontSize="16" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <ProgressBar Value="{Binding OverallProgress}" Maximum="100" Height="9"
+                                                     Margin="0,9,0,5" Background="#2EFFFFFF"
+                                                     Foreground="#8FE5D5" BorderThickness="0"/>
+                                        <TextBlock Text="{Binding RunStatusText}" Foreground="#AAA9BE" FontSize="10"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="ДОБАВИТЬ АУДИО" Style="{StaticResource SectionTitle}" Margin="0,27,0,12"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Style="{StaticResource CardButton}" Height="132"
+                                        Margin="0,0,8,0" Click="AddFiles_Click">
+                                    <Border CornerRadius="24" Padding="18" Background="#25263C" BorderBrush="#5AB8A7FF" BorderThickness="1">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <Border Width="43" Height="43" CornerRadius="15" Background="#37B8A7FF">
+                                                <TextBlock Text="＋" FontSize="27" Foreground="#B8A7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <TextBlock Text="Выбрать файлы" FontSize="16" FontWeight="Bold" Margin="0,12,0,3"/>
+                                            <TextBlock Text="Откроется отдельное окно выбора · можно несколько" FontSize="11" Foreground="#AAA9BE"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Button>
+                                <Button Grid.Column="1" Style="{StaticResource CardButton}" Height="132"
+                                        Margin="8,0,0,0" Click="AddFolder_Click">
+                                    <Border CornerRadius="24" Padding="18" Background="#202F3A" BorderBrush="#598FE5D5" BorderThickness="1">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <Border Width="43" Height="43" CornerRadius="15" Background="#358FE5D5">
+                                                <TextBlock Text="▱" FontSize="26" Foreground="#8FE5D5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <TextBlock Text="Выбрать папку" FontSize="16" FontWeight="Bold" Margin="0,12,0,3"/>
+                                            <TextBlock Text="Найти M4A, включая вложенные папки" FontSize="11" Foreground="#AAA9BE"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Button>
+                            </Grid>
+
+                            <Border x:Name="DropTarget" AllowDrop="True" DragEnter="Window_DragEnter" Drop="Window_Drop"
+                                    Margin="0,12,0,0" Padding="14" CornerRadius="19"
+                                    BorderBrush="#667D78A3" BorderThickness="1" Background="#181D2030">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="⇩" FontSize="28" Foreground="#8FE5D5" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="Перетащи M4A-файлы прямо сюда" FontSize="13" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Файлы добавятся в очередь автоматически" FontSize="10" Foreground="#AAA9BE" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Button Style="{StaticResource CardButton}" Height="84" Margin="0,19,0,0"
+                                    Click="OpenQualityPicker_Click">
+                                <Border CornerRadius="24" Padding="17" Background="#B91D2034"
+                                        BorderBrush="#4DB8A7FF" BorderThickness="1">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Border Width="44" Height="44" CornerRadius="16" Background="#2DB8A7FF" VerticalAlignment="Center">
+                                            <TextBlock Text="◉" FontSize="25" Foreground="#B8A7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                                            <TextBlock Text="Качество MP3" Foreground="#AAA9BE" FontSize="11"/>
+                                            <TextBlock Text="{Binding SelectedQualityLabel}" FontSize="19" FontWeight="Bold" Margin="0,2,0,0"/>
+                                            <TextBlock Text="{Binding SelectedQualityDescription}" FontSize="10" Foreground="#AAA9BE"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                            <TextBlock Text="ИЗМЕНИТЬ" Foreground="#B8A7FF" FontSize="10" FontWeight="Bold" HorizontalAlignment="Right"/>
+                                            <TextBlock Text="→" Foreground="#B8A7FF" FontSize="21" HorizontalAlignment="Right"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Button>
+
+                            <Button Style="{StaticResource CardButton}" Height="80" Margin="0,12,0,0"
+                                    Click="OpenOutputPicker_Click">
+                                <Border CornerRadius="24" Padding="17" Background="#B91D2034">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Border Width="42" Height="42" CornerRadius="14" Background="#2D8FE5D5" VerticalAlignment="Center">
+                                            <TextBlock Text="▣" FontSize="24" Foreground="#8FE5D5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="Папка сохранения" Foreground="#AAA9BE" FontSize="11"/>
+                                            <TextBlock Text="{Binding OutputDisplay}" FontSize="17" FontWeight="Bold"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="MP3  →" Foreground="#8FE5D5"
+                                                   FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                                    </Grid>
+                                </Border>
+                            </Button>
+
+                            <Grid Margin="0,18,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Style="{StaticResource QuietButton}" Background="{StaticResource MintGradient}"
+                                        Foreground="#101B22" FontSize="15" FontWeight="Bold" Height="58"
+                                        Margin="0,0,7,0" Click="Convert_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding ConvertButtonGlyph}" FontSize="20" Margin="0,0,9,0"/>
+                                        <TextBlock Text="{Binding ConvertButtonText}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column="1" Style="{StaticResource QuietButton}" Background="#22B8A7FF"
+                                        BorderBrush="#7DB8A7FF" BorderThickness="1" Height="58"
+                                        Margin="7,0,0,0" Click="ShowQueue_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="▤" Foreground="#B8A7FF" FontSize="21" Margin="0,0,9,0"/>
+                                        <TextBlock Text="Очередь" FontSize="15" FontWeight="Bold"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+
+                            <TextBlock Text="Обработка полностью локальная. Исходные файлы не изменяются."
+                                       Foreground="#85849A" FontSize="10" Margin="4,17,0,0"/>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Queue page -->
+                    <Grid x:Name="QueuePage" Visibility="Collapsed" Margin="30,23,30,20">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="ОБРАБОТКА АУДИО" Foreground="#8FE5D5" FontSize="10" FontWeight="Bold" CharacterSpacing="130"/>
+                                <TextBlock Text="Очередь" FontSize="29" FontWeight="ExtraBold" Margin="0,4,0,0"/>
+                                <TextBlock Text="{Binding QueueCount, StringFormat={}{0} файлов · порядок обработки}" Foreground="#AAA9BE" FontSize="11"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource QuietButton}" Background="#27B8A7FF" Margin="0,0,8,0"
+                                    Content="＋ Добавить" Click="AddFiles_Click" VerticalAlignment="Center"/>
+                            <Button Grid.Column="2" Style="{StaticResource QuietButton}" Background="#24FFB5D2"
+                                    Content="Очистить" Click="ClearQueue_Click" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Border Grid.Row="1" CornerRadius="20" Background="#1E202F42" Padding="14" Margin="0,18,0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="ОБЩИЙ ПРОГРЕСС" Foreground="#AAA9BE" FontSize="10" FontWeight="Bold" CharacterSpacing="95"/>
+                                    <ProgressBar Value="{Binding OverallProgress}" Maximum="100" Height="8" Margin="0,9,0,0"
+                                                 Background="#27FFFFFF" Foreground="#8FE5D5" BorderThickness="0"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding OverallProgressText}" Foreground="#8FE5D5"
+                                           FontWeight="ExtraBold" FontSize="19" VerticalAlignment="Center" Margin="20,0,5,0"/>
+                            </Grid>
+                        </Border>
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Items}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="20" Background="#B91E2031"
+                                                BorderBrush="#263B3A58" BorderThickness="1" Padding="13" Margin="0,0,0,9">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Border Width="42" Height="42" CornerRadius="14" Background="#22B8A7FF" VerticalAlignment="Top">
+                                                    <TextBlock Text="♫" FontSize="22" Foreground="#B8A7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0,12,0">
+                                                    <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding SizeText}" Foreground="#AAA9BE" FontSize="10" Margin="0,3,0,0"/>
+                                                    <ProgressBar Value="{Binding Progress}" Maximum="100" Height="5" Margin="0,9,0,5"
+                                                                 Background="#28FFFFFF" Foreground="#8FE5D5" BorderThickness="0"/>
+                                                    <Grid>
+                                                        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusBrush}" FontSize="10"/>
+                                                        <TextBlock Text="{Binding ProgressText}" Foreground="#AAA9BE" FontSize="10"
+                                                                   HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding OutputPath}" Foreground="#85849A" FontSize="9"
+                                                               TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="2" Tag="{Binding}" Content="×" FontSize="18"
+                                                        Width="34" Height="34" Padding="0" Background="#1AFFB5D2"
+                                                        Style="{StaticResource QuietButton}" Click="RemoveItem_Click"
+                                                        VerticalAlignment="Top"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <Grid Grid.Row="3" Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding RunStatusText}" Foreground="#AAA9BE" FontSize="11" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Style="{StaticResource QuietButton}" Background="{StaticResource MintGradient}"
+                                    Foreground="#101B22" Content="{Binding ConvertButtonText}" Click="Convert_Click" Padding="24,12"/>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Settings page -->
+                    <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <StackPanel MaxWidth="900" HorizontalAlignment="Center" Margin="34,27,34,30">
+                            <TextBlock Text="ПАРАМЕТРЫ ПРИЛОЖЕНИЯ" Foreground="#8FE5D5" FontSize="10"
+                                       FontWeight="Bold" CharacterSpacing="130"/>
+                            <TextBlock Text="Настройки" FontSize="29" FontWeight="ExtraBold" Margin="0,4,0,20"/>
+                            <Border CornerRadius="26" Padding="20" Background="#C31F2033" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="ПАПКА СОХРАНЕНИЯ" Foreground="#AAA9BE" FontSize="10"
+                                               FontWeight="Bold" CharacterSpacing="120"/>
+                                    <RadioButton x:Name="SameFolderRadio" GroupName="Output" IsChecked="True"
+                                                 Content="Рядом с исходными файлами" Foreground="#F7F3FF"
+                                                 Margin="0,15,0,0" Checked="OutputMode_Checked"/>
+                                    <RadioButton x:Name="CustomFolderRadio" GroupName="Output"
+                                                 Content="В отдельную папку" Foreground="#F7F3FF"
+                                                 Margin="0,11,0,0" Checked="OutputMode_Checked"/>
+                                    <Grid Margin="0,12,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBox x:Name="OutputFolderText" IsReadOnly="True" Background="#2610101B"
+                                                 Foreground="#F7F3FF" BorderBrush="#3B3B59" Padding="11,9"
+                                                 VerticalContentAlignment="Center"/>
+                                        <Button Grid.Column="1" Content="Выбрать папку" Style="{StaticResource QuietButton}"
+                                                Background="#258FE5D5" Margin="9,0,0,0" Click="OpenOutputPicker_Click"/>
+                                    </Grid>
+                                    <TextBlock Text="Выбранная папка применяется ко всем файлам очереди. При режиме «рядом» каждый MP3 сохраняется рядом со своим M4A."
+                                               Foreground="#AAA9BE" FontSize="10" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border CornerRadius="26" Padding="20" Background="#C31F2033" Margin="0,0,0,14">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="ОБНОВЛЕНИЯ" Foreground="#AAA9BE" FontSize="10" FontWeight="Bold" CharacterSpacing="120"/>
+                                        <TextBlock Text="Версия приложения" FontWeight="Bold" FontSize="17" Margin="0,7,0,2"/>
+                                        <TextBlock Text="{Binding VersionAndUpdateStatus}" Foreground="#AAA9BE" FontSize="11"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Проверить обновления" Style="{StaticResource QuietButton}"
+                                            Background="#2BB8A7FF" VerticalAlignment="Center" Click="CheckUpdates_Click"/>
+                                </Grid>
+                            </Border>
+                            <Border CornerRadius="26" Padding="20" Background="#C31F2033">
+                                <StackPanel>
+                                    <TextBlock Text="О ПРИЛОЖЕНИИ" Foreground="#AAA9BE" FontSize="10" FontWeight="Bold" CharacterSpacing="120"/>
+                                    <TextBlock Text="M4A → MP3 · Material 3 Expressive" FontSize="15" FontWeight="Bold" Margin="0,7,0,3"/>
+                                    <TextBlock Text="Локальная пакетная конвертация. Автоматический подбор битрейта, параллельная обработка на всю доступную мощность процессора и обновления через GitHub Releases."
+                                               FontSize="11" Foreground="#AAA9BE" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- Bottom navigation -->
+                <Border Grid.Row="2" Background="#E8171725" BorderBrush="#1EFFFFFF" BorderThickness="0,1,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button x:Name="HomeNavButton" Grid.Column="0" Style="{StaticResource NavButton}"
+                                Background="#2CB8A7FF" Margin="12,8,5,8" Click="Navigation_Click" Tag="0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="⌂" Foreground="#B8A7FF" FontSize="21" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Главная" FontWeight="Bold" FontSize="11"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="QueueNavButton" Grid.Column="1" Style="{StaticResource NavButton}"
+                                Background="Transparent" Margin="5,8" Click="Navigation_Click" Tag="1">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="▤" Foreground="#AAA9BE" FontSize="21" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Очередь" Foreground="#AAA9BE" FontSize="11"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="SettingsNavButton" Grid.Column="2" Style="{StaticResource NavButton}"
+                                Background="Transparent" Margin="5,8,12,8" Click="Navigation_Click" Tag="2">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="☷" Foreground="#AAA9BE" FontSize="21" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Настройки" Foreground="#AAA9BE" FontSize="11"/>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Quality modal, rendered above the blurred app surface -->
+            <Grid x:Name="QualityOverlay" Visibility="Collapsed" Panel.ZIndex="20">
+                <Border x:Name="QualityBackdrop" Background="#A6090A14" Opacity="0"
+                        MouseLeftButtonDown="QualityBackdrop_MouseLeftButtonDown"/>
+                <Border x:Name="QualityCard" Width="550" MaxWidth="90%" Padding="22"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        CornerRadius="32" Background="#F02D2945" BorderThickness="1"
+                        BorderBrush="#88B8A7FF" Effect="{StaticResource SoftShadow}">
+                    <Border.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="QualityScale" ScaleX=".84" ScaleY=".84"/>
+                            <TranslateTransform x:Name="QualityTranslate" Y="24"/>
+                        </TransformGroup>
+                    </Border.RenderTransform>
+                    <StackPanel>
+                        <Grid Margin="0,0,0,15">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="НАСТРОЙКА КАЧЕСТВА" Foreground="#8FE5D5" FontSize="10"
+                                           FontWeight="Bold" CharacterSpacing="130"/>
+                                <TextBlock Text="Качество MP3" FontSize="24" FontWeight="ExtraBold" Margin="0,4,0,0"/>
+                                <TextBlock Text="Режим обработки для исходного аудиопотока" Foreground="#AAA9BE" FontSize="11"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="×" Width="40" Height="40" Padding="0"
+                                    Style="{StaticResource QuietButton}" Background="#24B8A7FF"
+                                    VerticalAlignment="Top" Click="CloseQualityPicker_Click"/>
+                        </Grid>
+                        <Button Style="{StaticResource OptionButton}" Tag="0" Click="QualityOption_Click" Margin="0,0,0,8">
+                            <Border CornerRadius="18" BorderBrush="#598FE5D5" BorderThickness="1" Background="#238FE5D5" Padding="4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Border Width="38" Height="38" CornerRadius="13" Background="#458FE5D5" VerticalAlignment="Center">
+                                        <TextBlock Text="✦" Foreground="#8FE5D5" FontSize="21" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="Автоматически" FontWeight="Bold" FontSize="14"/>
+                                        <TextBlock Text="Подбор битрейта отдельно для каждого M4A" Foreground="#AAA9BE" FontSize="10"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="QualityCheckAuto" Grid.Column="2" Text="✓" Foreground="#8FE5D5"
+                                               FontSize="21" VerticalAlignment="Center" Margin="0,0,7,0" Visibility="Visible"/>
+                                </Grid>
+                            </Border>
+                        </Button>
+                        <Button Style="{StaticResource OptionButton}" Tag="128" Click="QualityOption_Click" Margin="0,0,0,7">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <Border Width="38" Height="38" CornerRadius="13" Background="#25B8A7FF" VerticalAlignment="Center"><TextBlock Text="128" FontSize="10" FontWeight="Bold" Foreground="#B8A7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                                <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"><TextBlock Text="128 кбит/с" FontWeight="Bold" FontSize="14"/><TextBlock Text="Компактный размер · базовый режим" Foreground="#AAA9BE" FontSize="10"/></StackPanel>
+                                <TextBlock x:Name="QualityCheck128" Grid.Column="2" Text="✓" Foreground="#B8A7FF" FontSize="20" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource OptionButton}" Tag="192" Click="QualityOption_Click" Margin="0,0,0,7">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <Border Width="38" Height="38" CornerRadius="13" Background="#25B8A7FF" VerticalAlignment="Center"><TextBlock Text="192" FontSize="10" FontWeight="Bold" Foreground="#B8A7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                                <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"><TextBlock Text="192 кбит/с" FontWeight="Bold" FontSize="14"/><TextBlock Text="Сбалансированный размер и качество" Foreground="#AAA9BE" FontSize="10"/></StackPanel>
+                                <TextBlock x:Name="QualityCheck192" Grid.Column="2" Text="✓" Foreground="#B8A7FF" FontSize="20" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource OptionButton}" Tag="256" Click="QualityOption_Click" Margin="0,0,0,7">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <Border Width="38" Height="38" CornerRadius="13" Background="#25B8A7FF" VerticalAlignment="Center"><TextBlock Text="256" FontSize="10" FontWeight="Bold" Foreground="#B8A7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                                <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"><TextBlock Text="256 кбит/с" FontWeight="Bold" FontSize="14"/><TextBlock Text="Высокое качество · больше деталей" Foreground="#AAA9BE" FontSize="10"/></StackPanel>
+                                <TextBlock x:Name="QualityCheck256" Grid.Column="2" Text="✓" Foreground="#B8A7FF" FontSize="20" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource OptionButton}" Tag="320" Click="QualityOption_Click">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <Border Width="38" Height="38" CornerRadius="13" Background="#25B8A7FF" VerticalAlignment="Center"><TextBlock Text="320" FontSize="10" FontWeight="Bold" Foreground="#B8A7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                                <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"><TextBlock Text="320 кбит/с" FontWeight="Bold" FontSize="14"/><TextBlock Text="Максимальный битрейт MP3" Foreground="#AAA9BE" FontSize="10"/></StackPanel>
+                                <TextBlock x:Name="QualityCheck320" Grid.Column="2" Text="✓" Foreground="#B8A7FF" FontSize="20" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"/>
+                            </Grid>
+                        </Button>
+                        <TextBlock Text="Авто анализирует битрейт и кодек каждого файла. Для lossless — 320 кбит/с; если метаданных нет — 192 кбит/с."
+                                   Foreground="#AAA9BE" FontSize="10" TextWrapping="Wrap" Margin="3,14,3,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Update modal -->
+            <Grid x:Name="UpdateOverlay" Visibility="Collapsed" Panel.ZIndex="25">
+                <Border Background="#B6090A14"/>
+                <Border x:Name="UpdateCard" Width="500" MaxWidth="90%" Padding="24"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        CornerRadius="30" Background="#F02D2945" BorderBrush="#66B8A7FF"
+                        BorderThickness="1" Effect="{StaticResource SoftShadow}">
+                    <StackPanel>
+                        <TextBlock Text="ОБНОВЛЕНИЕ ПРИЛОЖЕНИЯ" Foreground="#8FE5D5" FontSize="10"
+                                   FontWeight="Bold" CharacterSpacing="120"/>
+                        <TextBlock x:Name="UpdateTitle" Text="Доступна новая версия" FontSize="23"
+                                   FontWeight="ExtraBold" Margin="0,7,0,5"/>
+                        <TextBlock x:Name="UpdateDescription" Text="Новая версия готова к установке."
+                                   Foreground="#AAA9BE" FontSize="12" TextWrapping="Wrap"/>
+                        <ProgressBar x:Name="UpdateProgressBar" Height="8" Maximum="100" Value="0"
+                                     Background="#30FFFFFF" Foreground="#8FE5D5" BorderThickness="0"
+                                     Margin="0,19,0,6" Visibility="Collapsed"/>
+                        <TextBlock x:Name="UpdateProgressText" Foreground="#8FE5D5" FontSize="10"
+                                   Visibility="Collapsed"/>
+                        <Grid Margin="0,22,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Button Content="Позже" Style="{StaticResource QuietButton}" Background="#27FFFFFF"
+                                    Click="DismissUpdate_Click" HorizontalAlignment="Left"/>
+                            <Button x:Name="UpdateActionButton" Grid.Column="1" Content="Скачать и установить"
+                                    Style="{StaticResource QuietButton}" Background="{StaticResource MintGradient}"
+                                    Foreground="#101B22" Click="DownloadUpdate_Click"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
