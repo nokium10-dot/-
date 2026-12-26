@@ -40,7 +40,9 @@ Source: "publish\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "publish\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
-Source: "publish\\WinampPlugin\\M4A-to-MP3-Winamp-Plugin.zip"; DestDir: "{app}\\WinampPlugin"; Flags: ignoreversion\n\n[Icons]
+Source: "publish\WinampPlugin\M4A-to-MP3-Winamp-Plugin.zip"; DestDir: "{app}\WinampPlugin"; Flags: ignoreversion
+
+[Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\M4A-to-MP3.exe"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\M4A-to-MP3.exe"; Tasks: desktopicon
 
