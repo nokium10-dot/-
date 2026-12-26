@@ -63,6 +63,7 @@ jobs:
           if (-not (Test-Path $app)) { throw "Self-contained WPF application executable was not produced." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffmpeg.exe")) { throw "Bundled FFmpeg is missing." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffprobe.exe")) { throw "Bundled FFprobe is missing." }
+          if (-not (Test-Path "m4a-to-mp3\\publish\\WinampPlugin\\M4A-to-MP3-Winamp-Plugin.zip")) { throw "Bundled offline Winamp plugin ZIP is missing." }
 
 
       - name: Build original Winamp Input plugin x86
@@ -149,6 +150,22 @@ jobs:
           Compress-Archive -Path "$dist\*" -DestinationPath $zip -CompressionLevel Optimal
           if ((Get-Item $zip).Length -lt 10000000) { throw "Winamp plugin package is unexpectedly small." }
 
+          # Keep a complete copy beside the app so plugin installation works offline.
+          $bundleDir = "m4a-to-mp3\publish\WinampPlugin"
+          New-Item -ItemType Directory -Force -Path $bundleDir | Out-Null
+          $bundledZip = Join-Path $bundleDir "M4A-to-MP3-Winamp-Plugin.zip"
+          Copy-Item $zip $bundledZip -Force
+          if (-not (Test-Path $bundledZip)) { throw "The offline Winamp plugin bundle was not copied into publish output." }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $verify = [System.IO.Compression.ZipFile]::OpenRead($bundledZip)
+          try {
+            $entries = @($verify.Entries | ForEach-Object { $_.FullName })
+            foreach ($required in @("x86-ansi/in_m4a.dll", "x86/in_m4a.dll", "x64/in_m4a.dll", "in_m4a_ffmpeg.exe", "in_m4a_ffprobe.exe")) {
+              if ($entries -notcontains $required) { throw "Offline Winamp bundle is missing $required" }
+            }
+          }
+          finally { $verify.Dispose() }
+
       - name: Audio conversion, probe and progress smoke tests
         shell: pwsh
         run: |
@@ -207,7 +224,7 @@ jobs:
       - name: Upload Winamp plugin artifact
         uses: actions/upload-artifact@v4
         with:
-          name: M4A-to-MP3-Winamp-Plugin-v2.0.0
+          name: M4A-to-MP3-Winamp-Plugin-v2.0.1
           path: output/M4A-to-MP3-Winamp-Plugin.zip
           if-no-files-found: error
           retention-days: 30
@@ -215,7 +232,7 @@ jobs:
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: M4A-to-MP3-Windows-Installer-v2.0.0
+          name: M4A-to-MP3-Windows-Installer-v2.0.1
           path: output/M4A-to-MP3-Setup.exe
           if-no-files-found: error
           retention-days: 30
@@ -224,8 +241,8 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[release]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.0
-          name: Конвертер м4а в мп3 — Windows 2.0.0
+          tag_name: v2.0.1
+          name: Конвертер м4а в мп3 — Windows 2.0.1
           draft: false
           prerelease: false
           make_latest: true
@@ -233,7 +250,7 @@ jobs:
             output/M4A-to-MP3-Setup.exe
             output/M4A-to-MP3-Winamp-Plugin.zip
           body: |
-            ## Конвертер м4а в мп3 — Windows 2.0.0
+            ## Конвертер м4а в мп3 — Windows 2.0.1
 
             Полностью обновлённая Windows-версия с интерфейсом Material 3 Expressive, близким к Android-приложению.
 
@@ -249,5 +266,6 @@ jobs:
             - Сохранение очереди и настроек между запусками; старое XML-хранилище совместимо с предыдущей версией.
             - Встроенная проверка Windows-релизов GitHub, загрузка нового установщика и обновление поверх текущей версии.
             - Автономный x64-пакет: .NET 10, FFmpeg 9.1 и FFprobe включены в установщик.
+            - Полный Winamp Input-плагин (Winamp 5.05 ANSI, x86 Unicode, x64 Unicode, FFmpeg/FFprobe) уже включён в установщик и устанавливается из настроек без интернета.
 
             Требования: Windows 10 version 1809 или новее, x64. Пользовательские аудиофайлы обрабатываются локально.
