@@ -129,7 +129,8 @@ public static class UpdateService
         string url,
         string destination,
         IProgress<double>? progress,
-        CancellationToken token)
+        CancellationToken token,
+        string? expectedSha256 = null)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("Ссылка на установщик не прошла проверку.");
@@ -159,6 +160,21 @@ public static class UpdateService
         {
             try { File.Delete(destination); } catch { }
             throw new InvalidOperationException("GitHub вернул слишком маленький файл установщика.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedSha256))
+        {
+            string expected = expectedSha256.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
+                ? expectedSha256.Substring(7).Trim()
+                : expectedSha256.Trim();
+            await using var verifyStream = File.OpenRead(destination);
+            byte[] digest = await SHA256.HashDataAsync(verifyStream, token);
+            string actual = Convert.ToHexString(digest);
+            if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(destination); } catch { }
+                throw new InvalidDataException("SHA-256 загруженного файла не совпадает с GitHub Releases.");
+            }
         }
 
         progress?.Report(100);
