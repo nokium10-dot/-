@@ -77,7 +77,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "m4a-to-mp3\winamp-plugin\dist\x86" | Out-Null
           Push-Location "m4a-to-mp3\winamp-plugin"
           try {
-            cl /nologo /std:c++17 /EHsc /O2 /MT /LD /DWINAMP_LEGACY_ANSI=1 "in_m4a.cpp" /link /DEF:"in_m4a.def" /OUT:"dist\x86\in_m4a.dll"
+            cl /nologo /std:c++17 /EHsc /O2 /MT /LD "in_m4a.cpp" /link /DEF:"in_m4a.def" /OUT:"dist\x86\in_m4a.dll"
             if ($LASTEXITCODE -ne 0) { throw "Winamp x86 plugin compilation failed." }
           }
           finally { Pop-Location }
