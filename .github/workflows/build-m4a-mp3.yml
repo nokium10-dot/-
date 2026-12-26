@@ -78,6 +78,15 @@ jobs:
           if ($runtimeSku -ne ".NETFramework,Version=v4.6.1") { throw "Runtime config does not match the .NET Framework 4.6.1 target: $runtimeSku" }
           Copy-Item "m4a-to-mp3\THIRD-PARTY-NOTICES.txt" "m4a-to-mp3\publish\THIRD-PARTY-NOTICES.txt" -Force
 
+          # Reject invalid percentages on WPF numeric properties (for example MaxWidth="90%").
+          $badNumericPercent = Select-String -Path "m4a-to-mp3\*.xaml" -Pattern '\b(Width|Height|MinWidth|MaxWidth|MinHeight|MaxHeight|FontSize|Opacity|BlurRadius|ShadowDepth)\s*=\s*"[^"]*%"'
+          if ($badNumericPercent) { $badNumericPercent | ForEach-Object { Write-Error $_.ToString() }; throw "Invalid percentage found on a numeric WPF property." }
+
+          # Launch the actual WPF application without showing a window to validate BAML, resources and constructors.
+          $xamlSmoke = Start-Process -FilePath $app -ArgumentList "--smoke-test-xaml" -Wait -PassThru -WindowStyle Hidden
+          if ($xamlSmoke.ExitCode -ne 0) { throw "WPF XAML startup smoke test failed with exit code $($xamlSmoke.ExitCode)." }
+          "WPF XAML startup smoke test: PASS" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       - name: Audio conversion, probe and progress smoke tests
         shell: pwsh
         run: |
@@ -142,7 +151,7 @@ jobs:
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: M4A-to-MP3-Windows-Installer-v2.0.3
+          name: M4A-to-MP3-Windows-Installer-v2.0.4
           path: output/M4A-to-MP3-Setup.exe
           if-no-files-found: error
           retention-days: 30
@@ -151,15 +160,17 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[release]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.3
-          name: Конвертер м4а в мп3 — Windows 2.0.3
+          tag_name: v2.0.4
+          name: Конвертер м4а в мп3 — Windows 2.0.4
           draft: false
           prerelease: false
           make_latest: true
           files: |
             output/M4A-to-MP3-Setup.exe
           body: |
-            ## Конвертер м4а в мп3 — Windows 2.0.3
+            ## Конвертер м4а в мп3 — Windows 2.0.4
+
+            - Исправлен запуск: удалено некорректное процентное значение `MaxWidth` в XAML окна обновления. Перед упаковкой Actions проверяет запуск настоящего WPF-окна в smoke-test режиме.
 
             Полностью обновлённая Windows-версия с интерфейсом Material 3 Expressive, близким к Android-приложению.
 

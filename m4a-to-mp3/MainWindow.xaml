@@ -462,7 +462,7 @@
             <!-- Update modal -->
             <Grid x:Name="UpdateOverlay" Visibility="Collapsed" Panel.ZIndex="25">
                 <Border Background="#B6090A14"/>
-                <Border x:Name="UpdateCard" Width="500" MaxWidth="90%" Padding="24"
+                <Border x:Name="UpdateCard" Width="500" MaxWidth="650" Padding="24"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         CornerRadius="30" Background="#F02D2945" BorderBrush="#66B8A7FF"
                         BorderThickness="1" Effect="{StaticResource SoftShadow}">

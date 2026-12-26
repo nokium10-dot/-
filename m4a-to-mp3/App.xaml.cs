@@ -16,13 +16,49 @@ public partial class App : System.Windows.Application
         TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
     }
 
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        bool smokeTest = Array.Exists(e.Args,
+            arg => string.Equals(arg, "--smoke-test-xaml", StringComparison.OrdinalIgnoreCase));
+
+        try
+        {
+            // Create the main window explicitly so startup can be validated before release.
+            var window = new MainWindow();
+            MainWindow = window;
+
+            if (smokeTest)
+            {
+                Shutdown(0);
+                return;
+            }
+
+            window.Show();
+        }
+        catch (Exception ex)
+        {
+            LogException("Application startup", ex);
+
+            if (!smokeTest)
+            {
+                MessageBox.Show(
+                    "Не удалось запустить конвертер. Подробности записаны в журнал.\n\n"
+                    + ex + "\n\nЖурнал: " + GetLogPath(),
+                    "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+
+            Shutdown(-1);
+        }
+    }
+
     private void Application_DispatcherUnhandledException(
         object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         LogException("WPF dispatcher", e.Exception);
         MessageBox.Show(
-            "Во время запуска или работы конвертера произошла ошибка. Подробности записаны в журнал.\n\n"
-            + e.Exception.Message + "\n\nЖурнал: " + GetLogPath(),
+            "Во время работы конвертера произошла ошибка. Подробности записаны в журнал.\n\n"
+            + e.Exception + "\n\nЖурнал: " + GetLogPath(),
             "Ошибка приложения", MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
     }
@@ -56,6 +92,7 @@ public partial class App : System.Windows.Application
             string? directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory))
                 Directory.CreateDirectory(directory);
+
             File.AppendAllText(path,
                 Environment.NewLine + "==================================================" + Environment.NewLine
                 + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " | " + source + Environment.NewLine

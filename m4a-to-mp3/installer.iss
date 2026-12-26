@@ -1,6 +1,6 @@
 ; Конвертер м4а в мп3 — Windows · Material 3 Expressive
 #define MyAppName "Конвертер м4а в мп3"
-#define MyAppVersion "2.0.3"
+#define MyAppVersion "2.0.4"
 #define MyAppPublisher "pirtech"
 #define FrameworkInstaller "NDP461-KB3102436-x86-x64-AllOS-ENU.exe"
 
