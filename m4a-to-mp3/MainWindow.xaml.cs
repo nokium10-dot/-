@@ -3,6 +3,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using Microsoft.Win32;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
@@ -47,6 +49,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string OverallProgressText => _overallProgress.ToString("0") + "%";
     public string RunStatusText { get => _runStatusText; private set { _runStatusText = value; OnPropertyChanged(); } }
     public string VersionAndUpdateStatus { get => _versionAndUpdateStatus; private set { _versionAndUpdateStatus = value; OnPropertyChanged(); } }
+    private string _winampPluginStatus = "Ещё не установлен · можно установить отсюда";
+    public string WinampPluginStatus { get => _winampPluginStatus; private set { _winampPluginStatus = value; OnPropertyChanged(); } }
     public double OverallProgress { get => _overallProgress; private set { _overallProgress = Math.Clamp(value, 0, 100); OnPropertyChanged(); OnPropertyChanged(nameof(OverallProgressText)); } }
     public bool IsBusy
     {
@@ -686,6 +690,192 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             File.Move(temp, _statePath);
         }
         catch { }
+    }
+
+
+    private async void InstallWinampPlugin_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsBusy)
+        {
+            WinampPluginStatus = "Сначала дождись завершения конвертации.";
+            return;
+        }
+
+        string? winampRoot = FindWinampRoot();
+        if (string.IsNullOrWhiteSpace(winampRoot))
+        {
+            var dialog = new OpenFolderDialog
+            {
+                Title = "Выбери папку установки Winamp или WACUP",
+                FolderName = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                Multiselect = false
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            winampRoot = dialog.FolderName;
+        }
+
+        string? playerExe = FindWinampExecutable(winampRoot);
+        if (playerExe is null)
+        {
+            WinampPluginStatus = "Не найдены winamp.exe или wacup.exe в выбранной папке.";
+            MessageBox.Show(this,
+                "Выбери именно папку, где находится winamp.exe или wacup.exe, а не папку Plugins.",
+                "Папка Winamp не найдена", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (Process.GetProcessesByName("winamp").Length > 0 ||
+            Process.GetProcessesByName("wacup").Length > 0)
+        {
+            MessageBox.Show(this,
+                "Перед установкой закрой Winamp/WACUP. Плагин загружается в память плеера, и Windows не даст безопасно заменить занятую DLL.",
+                "Закрой Winamp", MessageBoxButton.OK, MessageBoxImage.Information);
+            WinampPluginStatus = "Ожидает закрытия Winamp.";
+            return;
+        }
+
+        UpdateTitle.Text = "Загрузка Winamp Input";
+        UpdateDescription.Text = "Получаю оригинальный M4A-декодер pirtech с GitHub Releases.";
+        UpdateProgressBar.Visibility = Visibility.Visible;
+        UpdateProgressBar.Value = 0;
+        UpdateProgressText.Visibility = Visibility.Visible;
+        UpdateProgressText.Text = "Проверка релиза…";
+        UpdateActionButton.Visibility = Visibility.Collapsed;
+        UpdateOverlay.Visibility = Visibility.Visible;
+
+        try
+        {
+            UpdateInfo? pluginRelease = await UpdateService.GetLatestWinampPluginReleaseAsync();
+            if (pluginRelease is null)
+                throw new InvalidOperationException("В Windows GitHub Releases пока нет ZIP-пакета Winamp-плагина.");
+
+            string archivePath = Path.Combine(Path.GetTempPath(),
+                "M4A-to-MP3-Winamp-Plugin-" + pluginRelease.Version + ".zip");
+            var progress = new Progress<double>(value =>
+            {
+                UpdateProgressBar.Value = value;
+                UpdateProgressText.Text = "Загружаю плагин · " + value.ToString("0") + "%";
+            });
+
+            await UpdateService.DownloadInstallerAsync(
+                pluginRelease.AssetUrl, archivePath, progress, CancellationToken.None);
+
+            string architecture = ReadExecutableArchitecture(playerExe);
+            string pluginFolder = Path.Combine(winampRoot, "Plugins");
+            Directory.CreateDirectory(pluginFolder);
+
+            using (ZipArchive archive = ZipFile.OpenRead(archivePath))
+            {
+                string dllEntryName = architecture + "/in_m4a.dll";
+                ZipArchiveEntry dllEntry = archive.GetEntry(dllEntryName)
+                    ?? throw new InvalidDataException("В пакете не найдена DLL для " + architecture + ".");
+
+                ExtractEntry(dllEntry, Path.Combine(pluginFolder, "in_m4a.dll"));
+                ExtractEntry(archive.GetEntry("in_m4a_ffmpeg.exe")
+                    ?? throw new InvalidDataException("В пакете отсутствует FFmpeg-helper."),
+                    Path.Combine(pluginFolder, "in_m4a_ffmpeg.exe"));
+                ExtractEntry(archive.GetEntry("in_m4a_ffprobe.exe")
+                    ?? throw new InvalidDataException("В пакете отсутствует FFprobe-helper."),
+                    Path.Combine(pluginFolder, "in_m4a_ffprobe.exe"));
+
+                ZipArchiveEntry? readme = archive.GetEntry("README.txt");
+                if (readme is not null)
+                    ExtractEntry(readme, Path.Combine(pluginFolder, "M4A-Input-README.txt"));
+            }
+
+            try { File.Delete(archivePath); } catch { }
+            UpdateOverlay.Visibility = Visibility.Collapsed;
+            WinampPluginStatus = "Установлен · " + architecture + " · v" + pluginRelease.Version;
+            MessageBox.Show(this,
+                "Оригинальный M4A Input-плагин установлен.\n\n"
+                + "Папка: " + pluginFolder + "\n"
+                + "Архитектура Winamp: " + architecture + "\n\n"
+                + "Запусти Winamp и открой M4A-файл обычным способом.",
+                "Winamp-плагин установлен", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            UpdateOverlay.Visibility = Visibility.Collapsed;
+            WinampPluginStatus = "Не удалось установить: " + ex.Message;
+            MessageBox.Show(this,
+                "Не удалось скачать или установить Winamp-плагин.\n\n" + ex.Message,
+                "Ошибка установки плагина", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static void ExtractEntry(ZipArchiveEntry entry, string destination)
+    {
+        using Stream input = entry.Open();
+        using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
+        input.CopyTo(output);
+    }
+
+    private static string? FindWinampExecutable(string folder)
+    {
+        string[] candidates =
+        {
+            Path.Combine(folder, "winamp.exe"),
+            Path.Combine(folder, "wacup.exe"),
+            Path.Combine(folder, "Winamp", "winamp.exe")
+        };
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    private static string? FindWinampRoot()
+    {
+        var registryLocations = new[]
+        {
+            (Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Winamp"),
+            (Registry.LocalMachine, @"SOFTWARE\Winamp"),
+            (Registry.CurrentUser, @"SOFTWARE\Winamp"),
+            (Registry.CurrentUser, @"SOFTWARE\WOW6432Node\Winamp")
+        };
+
+        foreach (var (hive, keyPath) in registryLocations)
+        {
+            try
+            {
+                using RegistryKey? key = hive.OpenSubKey(keyPath);
+                string? candidate = key?.GetValue("InstallLocation") as string
+                    ?? key?.GetValue("InstallPath") as string
+                    ?? key?.GetValue("Path") as string;
+                if (!string.IsNullOrWhiteSpace(candidate) && FindWinampExecutable(candidate) is not null)
+                    return candidate;
+            }
+            catch { }
+        }
+
+        string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        string pf64 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string[] common =
+        {
+            Path.Combine(pf86, "Winamp"),
+            Path.Combine(pf64, "Winamp"),
+            Path.Combine(pf86, "WACUP"),
+            Path.Combine(pf64, "WACUP")
+        };
+        return common.FirstOrDefault(x => FindWinampExecutable(x) is not null);
+    }
+
+    private static string ReadExecutableArchitecture(string executablePath)
+    {
+        using var stream = new FileStream(executablePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new BinaryReader(stream);
+        if (stream.Length < 64) throw new InvalidDataException("Некорректный EXE Winamp.");
+        stream.Position = 0x3C;
+        int peOffset = reader.ReadInt32();
+        if (peOffset < 0 || peOffset + 6 > stream.Length)
+            throw new InvalidDataException("Некорректный PE-заголовок Winamp.");
+        stream.Position = peOffset;
+        if (reader.ReadUInt32() != 0x00004550)
+            throw new InvalidDataException("Не найден PE-заголовок Winamp.");
+        ushort machine = reader.ReadUInt16();
+        return machine switch
+        {
+            0x8664 => "x64",
+            0x014c => "x86",
+            _ => throw new InvalidOperationException("Неизвестная архитектура Winamp (0x" + machine.ToString("X4") + ").")
+        };
     }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e) =>
