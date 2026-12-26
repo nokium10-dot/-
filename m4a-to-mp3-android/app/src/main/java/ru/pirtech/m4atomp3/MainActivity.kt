@@ -14,7 +14,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.expandIn
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +49,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -152,6 +167,7 @@ private fun ConverterApp(
     var outputName by remember { mutableStateOf("Внутренняя память/Download/Конвертер м4а в мп3") }
     var showClear by remember { mutableStateOf(false) }
     var showDestinationChooser by remember { mutableStateOf(false) }
+    var showBitratePicker by remember { mutableStateOf(false) }
     var showAllFilesExplanation by remember { mutableStateOf(false) }
     var pendingDirectPath by remember { mutableStateOf<String?>(null) }
     var pendingDirectLabel by remember { mutableStateOf<String?>(null) }
@@ -163,6 +179,12 @@ private fun ConverterApp(
     var progressCurrent by remember { mutableStateOf("") }
     val workInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ConvertWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
     val running = workInfos.any { !it.state.isFinished }
+    val backgroundBlur by animateDpAsState(
+        targetValue = if (showBitratePicker) 17.dp else 0.dp,
+        animationSpec = spring(dampingRatio = .86f, stiffness = 260f),
+        label = "qualityBackdropBlur"
+    )
+    BackHandler(enabled = showBitratePicker) { showBitratePicker = false }
 
     fun persist() = QueueStore.write(context, queue.toList())
     fun addFiles(uris: List<Uri>) {
@@ -357,6 +379,7 @@ private fun ConverterApp(
         Box(Modifier.align(Alignment.TopEnd).offset(x = 100.dp, y = (-100).dp).size(300.dp).background(Brush.radialGradient(listOf(Violet.copy(alpha = .18f), Color.Transparent)), CircleShape))
         Box(Modifier.align(Alignment.BottomStart).offset(x = (-110).dp, y = 90.dp).size(260.dp).background(Brush.radialGradient(listOf(Mint.copy(alpha = .12f), Color.Transparent)), CircleShape))
         Scaffold(
+            modifier = Modifier.fillMaxSize().blur(backgroundBlur),
             containerColor = Color.Transparent,
             bottomBar = {
                 NavigationBar(containerColor = Color(0xEE171725), tonalElevation = 0.dp) {
@@ -376,6 +399,7 @@ private fun ConverterApp(
                         onAddFiles = { filesPicker.launch(arrayOf("audio/*")) },
                         onAddFolder = { sourceFolderPicker.launch(null) },
                         onOpenQueue = { tab = 1 },
+                        onChooseBitrate = { showBitratePicker = true },
                         onStart = {
                             if (queue.none { it.status == "В очереди" || it.status == "Ошибка" }) {
                                 Toast.makeText(context, "Сначала добавь M4A-файлы", Toast.LENGTH_SHORT).show()
@@ -393,14 +417,24 @@ private fun ConverterApp(
                         onAdd = { filesPicker.launch(arrayOf("audio/*")) }
                     )
                     else -> SettingsScreen(
-                        bitrate, outputName, outputUri,
-                        onBitrate = { bitrate = it; QueueStore.setBitrate(context, it) },
+                        outputName, outputUri,
                         onOutput = { showDestinationChooser = true },
                         onResetOutput = { outputUri = null; outputName = "Внутренняя память/Download/Конвертер м4а в мп3"; QueueStore.setOutputUri(context, null) }
                     )
                 }
             }
         }
+        BitratePickerOverlay(
+            visible = showBitratePicker,
+            selected = bitrate,
+            onDismiss = { showBitratePicker = false },
+            onSelect = { value ->
+                bitrate = value
+                QueueStore.setBitrate(context, value)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                showBitratePicker = false
+            }
+        )
     }
     if (showClear) AlertDialog(
         onDismissRequest = { showClear = false },
@@ -518,7 +552,7 @@ private fun HomeScreen(
     progressPercent: Int, progressDone: Int, progressTotal: Int, progressEtaMs: Long,
     progressParallelism: Int, progressCurrent: String,
     onAddFiles: () -> Unit, onAddFolder: () -> Unit, onOpenQueue: () -> Unit,
-    onStart: () -> Unit, onStop: () -> Unit
+    onChooseBitrate: () -> Unit, onStart: () -> Unit, onStop: () -> Unit
 ) {
     val done = queue.count { it.status == "Готово" }
     val pending = queue.count { it.status == "В очереди" || it.status == "Ошибка" }
@@ -606,15 +640,52 @@ private fun HomeScreen(
             }
         }
         item {
-            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color(0xB91C2030)), modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Speed, null, tint = Violet)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Качество MP3", color = Muted, fontSize = 11.sp)
-                        Text(bitrate.toString() + " кбит/с", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Card(
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xCC202035)),
+                modifier = Modifier.fillMaxWidth()
+                    .border(1.dp, Brush.linearGradient(listOf(Violet.copy(alpha = .24f), Mint.copy(alpha = .12f))), RoundedCornerShape(26.dp))
+                    .clickable(onClick = onChooseBitrate)
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 17.dp, vertical = 17.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(46.dp).clip(RoundedCornerShape(16.dp))
+                            .background(Brush.linearGradient(listOf(Violet.copy(alpha = .24f), Violet.copy(alpha = .08f)))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Speed, null, tint = Violet, modifier = Modifier.size(25.dp))
                     }
-                    Text("Настроить →", color = Violet, fontSize = 12.sp)
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Качество MP3", color = Muted, fontSize = 12.sp)
+                        AnimatedContent(
+                            targetState = bitrate,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 4 }) togetherWith
+                                    (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 4 })
+                            },
+                            label = "qualityLabel"
+                        ) { value ->
+                            Text(
+                                if (value == AutoBitrateResolver.AUTO) "Авто" else "$value кбит/с",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 19.sp
+                            )
+                        }
+                        Text(
+                            if (bitrate == AutoBitrateResolver.AUTO) "Подбор для каждого исходного файла" else "Ручной битрейт · нажми, чтобы изменить",
+                            color = Muted,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("ИЗМЕНИТЬ", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
+                        Icon(Icons.Default.ArrowForward, null, tint = Violet, modifier = Modifier.size(20.dp))
+                    }
                 }
             }
         }
@@ -647,6 +718,157 @@ private fun HomeScreen(
     }
 }
 
+
+
+@Composable
+private fun BitratePickerOverlay(
+    visible: Boolean,
+    selected: Int,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = Modifier.fillMaxSize(),
+        enter = fadeIn(tween(190)),
+        exit = fadeOut(tween(150))
+    ) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color(0x990A0A14))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                Modifier.fillMaxWidth(.90f)
+                    .animateEnterExit(
+                        enter = expandIn(
+                            animationSpec = spring(dampingRatio = .78f, stiffness = 430f),
+                            expandFrom = Alignment.Center
+                        ) + scaleIn(
+                            animationSpec = spring(dampingRatio = .72f, stiffness = 470f),
+                            initialScale = .82f
+                        ) + slideInVertically(
+                            animationSpec = spring(dampingRatio = .78f, stiffness = 430f),
+                            initialOffsetY = { it / 8 }
+                        ),
+                        exit = shrinkOut(tween(145), shrinkTowards = Alignment.Center) +
+                            scaleOut(tween(145), targetScale = .92f) +
+                            slideOutVertically(tween(145)) { it / 10 }
+                    )
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xF32D2945), Color(0xF21C2638), Color(0xF32B203E))
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(listOf(Violet.copy(alpha = .58f), Mint.copy(alpha = .24f), Pink.copy(alpha = .26f))),
+                        RoundedCornerShape(32.dp)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .padding(19.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "НАСТРОЙКА КАЧЕСТВА",
+                            color = Mint,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.5.sp
+                        )
+                        Text("Качество MP3", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Выбери режим для конвертации", color = Muted, fontSize = 11.sp)
+                    }
+                    IconActionButton(Icons.Default.Close, "Закрыть", Violet, onDismiss, size = 42.dp)
+                }
+                Spacer(Modifier.height(3.dp))
+                BitrateOptionRow(
+                    value = AutoBitrateResolver.AUTO,
+                    selected = selected == AutoBitrateResolver.AUTO,
+                    onClick = { onSelect(AutoBitrateResolver.AUTO) }
+                )
+                BitrateOptionRow(128, selected == 128, onClick = { onSelect(128) })
+                BitrateOptionRow(192, selected == 192, onClick = { onSelect(192) })
+                BitrateOptionRow(256, selected == 256, onClick = { onSelect(256) })
+                BitrateOptionRow(320, selected == 320, onClick = { onSelect(320) })
+                Text(
+                    "Авто анализирует исходный аудиопоток отдельно для каждого файла.",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(start = 3.dp, top = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BitrateOptionRow(value: Int, selected: Boolean, onClick: () -> Unit) {
+    val automatic = value == AutoBitrateResolver.AUTO
+    val tint = if (automatic) Mint else Violet
+    val shape = RoundedCornerShape(21.dp)
+    val title = when (value) {
+        AutoBitrateResolver.AUTO -> "Автоматически"
+        else -> "$value кбит/с"
+    }
+    val description = when (value) {
+        AutoBitrateResolver.AUTO -> "Подбор оптимального битрейта по исходнику"
+        128 -> "Компактный размер · базовый режим"
+        192 -> "Сбалансированный размер и качество"
+        256 -> "Высокое качество · больше деталей"
+        else -> "Максимальный битрейт MP3"
+    }
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(
+                if (selected) Brush.linearGradient(listOf(tint.copy(alpha = .21f), tint.copy(alpha = .09f)))
+                else Brush.linearGradient(listOf(Color.White.copy(alpha = .045f), Color.White.copy(alpha = .025f)))
+            )
+            .border(
+                1.dp,
+                if (selected) tint.copy(alpha = .65f) else Color.White.copy(alpha = .055f),
+                shape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(39.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = if (selected) .22f else .10f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (automatic) Icons.Default.AutoAwesome else Icons.Default.GraphicEq,
+                null,
+                tint = tint,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(description, color = Muted, fontSize = 10.sp)
+        }
+        if (selected) {
+            Icon(Icons.Default.CheckCircle, null, tint = tint, modifier = Modifier.size(22.dp))
+        } else {
+            Icon(Icons.Default.ChevronRight, null, tint = Muted.copy(alpha = .6f), modifier = Modifier.size(20.dp))
+        }
+    }
+}
 
 @Composable
 private fun NavigationAction(
@@ -815,29 +1037,10 @@ private fun QueueRow(item: AudioItem, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun SettingsScreen(bitrate: Int, outputName: String, outputUri: String?, onBitrate: (Int) -> Unit, onOutput: () -> Unit, onResetOutput: () -> Unit) {
+private fun SettingsScreen(outputName: String, outputUri: String?, onOutput: () -> Unit, onResetOutput: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("Настройки", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
-        Text("Качество и место сохранения", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
-        Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Speed, null, tint = Violet)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("Битрейт MP3", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("Выше битрейт — больше размер файла", color = Muted, fontSize = 11.sp)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(128, 192, 256, 320).forEach { value ->
-                        BitrateChip(value, selected = bitrate == value, modifier = Modifier.weight(1f)) { onBitrate(value) }
-                    }
-                }
-                Text("320 кбит/с — максимальный битрейт MP3.", color = Muted, fontSize = 11.sp)
-            }
-        }
-        Spacer(Modifier.height(14.dp))
+        Text("Папка для готовых файлов", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -859,7 +1062,7 @@ private fun SettingsScreen(bitrate: Int, outputName: String, outputUri: String?,
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("О приложении", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("Конвертер м4а в мп3 · 1.2.0", color = Violet, fontSize = 13.sp)
+                Text("Конвертер м4а в мп3 · 1.3.0", color = Violet, fontSize = 13.sp)
                 Text("Локальная пакетная конвертация M4A, выбор папки с расширенным доступом и встроенное обновление приложения.", color = Muted, fontSize = 11.sp)
             }
         }
@@ -899,7 +1102,7 @@ internal object QueueStore {
             write(context, current)
         }
     }
-    fun bitrate(context: android.content.Context) = prefs(context).getInt(KEY_BITRATE, 320)
+    fun bitrate(context: android.content.Context) = prefs(context).getInt(KEY_BITRATE, AutoBitrateResolver.AUTO)
     fun setBitrate(context: android.content.Context, value: Int) { prefs(context).edit().putInt(KEY_BITRATE, value).apply() }
     fun outputUri(context: android.content.Context) = prefs(context).getString(KEY_OUTPUT, null)
     fun setOutputUri(context: android.content.Context, value: String?) { prefs(context).edit().putString(KEY_OUTPUT, value).apply() }
