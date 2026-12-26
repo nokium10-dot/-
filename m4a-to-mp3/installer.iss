@@ -44,7 +44,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\Конвертер м4а в
 [Run]
 Filename: "{sys}\wusa.exe"; Parameters: """{tmp}\Windows6.1-KB2999226-x86.msu"" /quiet /norestart"; StatusMsg: "Подготовка компонентов Windows 7…"; Flags: waituntilterminated runhidden; Check: NeedsWin7Ucrt and not IsWin64
 Filename: "{sys}\wusa.exe"; Parameters: """{tmp}\Windows6.1-KB2999226-x64.msu"" /quiet /norestart"; StatusMsg: "Подготовка компонентов Windows 7…"; Flags: waituntilterminated runhidden; Check: NeedsWin7Ucrt and IsWin64
-Filename: "{tmp}\dotNetFx40_Full_x86_x64.exe"; Parameters: "/q /norestart"; StatusMsg: "Установка Microsoft .NET Framework 4…"; Flags: waituntilterminated; Check: not IsDotNet4Installed
+Filename: "{tmp}\NDP48-x86-x64-AllOS-ENU.exe"; Parameters: "/q /norestart"; StatusMsg: "Установка Microsoft .NET Framework 4.8…"; Flags: waituntilterminated; Check: not IsDotNet48Installed
 Filename: "{app}\Конвертер м4а в мп3.exe"; Description: "Запустить {#MyAppName}"; Flags: postinstall nowait skipifsilent
 
 [Code]
