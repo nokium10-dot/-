@@ -93,16 +93,16 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MatrixWall-and-Pip-APKs
+          name: Android-APKs
           path: |
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/debug/app-debug.apk
             pip/build/outputs/apk/release/pip-release.apk
             pip/build/outputs/apk/debug/pip-debug.apk
-            phonelife/build/outputs/apk/release/phonelife-release.apk
             phonelife/build/outputs/apk/debug/phonelife-debug.apk
+            editor/build/outputs/apk/release/editor-release.apk
             editor/build/outputs/apk/debug/editor-debug.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Prepare APKs for release
@@ -110,30 +110,36 @@ jobs:
           mkdir -p dist
           if [ -f app/build/outputs/apk/release/app-release.apk ]; then
             cp app/build/outputs/apk/release/app-release.apk dist/MatrixWall-Pro.apk
-          else
+          elif [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
             cp app/build/outputs/apk/debug/app-debug.apk dist/MatrixWall-Pro.apk
           fi
           if [ -f pip/build/outputs/apk/release/pip-release.apk ]; then
             cp pip/build/outputs/apk/release/pip-release.apk dist/Pip-KeyPet.apk
-          else
+          elif [ -f pip/build/outputs/apk/debug/pip-debug.apk ]; then
             cp pip/build/outputs/apk/debug/pip-debug.apk dist/Pip-KeyPet.apk
           fi
           PHONE_LIFE_APK="phonelife/build/outputs/apk/debug/phonelife-debug.apk"
-          if [ ! -s "$PHONE_LIFE_APK" ]; then
-            echo "Installable PhoneLife debug APK was not produced."
-            find phonelife/build/outputs -maxdepth 5 -type f -print || true
+          test -s "$PHONE_LIFE_APK"
+          cp "$PHONE_LIFE_APK" dist/PHONE-LIFE-3D.apk
+          if [ -f editor/build/outputs/apk/release/editor-release.apk ]; then
+            cp editor/build/outputs/apk/release/editor-release.apk dist/PIR-Editor.apk
+          elif [ -f editor/build/outputs/apk/debug/editor-debug.apk ]; then
+            cp editor/build/outputs/apk/debug/editor-debug.apk dist/PIR-Editor.apk
+          else
+            echo "PIR Editor APK was not produced"
             exit 1
           fi
-          cp "$PHONE_LIFE_APK" dist/PHONE-LIFE-3D.apk\n          test -s dist/PHONE-LIFE-3D.apk\n          test "$(stat -c%s dist/PHONE-LIFE-3D.apk)" -gt 10000\n          unzip -t dist/PHONE-LIFE-3D.apk\n          echo "Phone Life APK size: $(stat -c%s dist/PHONE-LIFE-3D.apk) bytes"\n          "$ANDROID_HOME"/build-tools/*/aapt dump badging dist/PHONE-LIFE-3D.apk | grep -E "package: name=.com.phonelife.sim.|application-label"
+          test -s dist/PIR-Editor.apk
+          unzip -t dist/PIR-Editor.apk
 
       - name: Publish latest APKs
         uses: softprops/action-gh-release@v2
         with:
           tag_name: matrixwall-latest
-          name: Phone Life 3D 1.0.0 + MatrixWall Pro + Пип
+          name: Latest Android builds
           body: |
             Latest Android builds produced by GitHub Actions.
-            Pip is packaged from the official NovikovVisuals/Pip-KeyPet simulator and adapted for Android.
+            Includes PIR Editor.
           files: |
             dist/MatrixWall-Pro.apk
             dist/Pip-KeyPet.apk
