@@ -68,6 +68,72 @@ jobs:
           if (-not (Test-Path "m4a-to-mp3\publish\ffmpeg.exe")) { throw "Bundled FFmpeg is missing." }
           if (-not (Test-Path "m4a-to-mp3\publish\ffprobe.exe")) { throw "Bundled FFprobe is missing." }
 
+
+      - name: Build original Winamp Input plugin x86
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Compile Winamp Input DLL x86
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "m4a-to-mp3\winamp-plugin\dist\x86" | Out-Null
+          Push-Location "m4a-to-mp3\winamp-plugin"
+          try {
+            cl /nologo /std:c++17 /EHsc /O2 /MT /LD "in_m4a.cpp" /link /DEF:"in_m4a.def" /OUT:"dist\x86\in_m4a.dll"
+            if ($LASTEXITCODE -ne 0) { throw "Winamp x86 plugin compilation failed." }
+          }
+          finally { Pop-Location }
+
+      - name: Configure Visual Studio x64 compiler
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Compile Winamp Input DLL x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "m4a-to-mp3\winamp-plugin\dist\x64" | Out-Null
+          Push-Location "m4a-to-mp3\winamp-plugin"
+          try {
+            cl /nologo /std:c++17 /EHsc /O2 /MT /LD "in_m4a.cpp" /link /DEF:"in_m4a.def" /OUT:"dist\x64\in_m4a.dll"
+            if ($LASTEXITCODE -ne 0) { throw "Winamp x64 plugin compilation failed." }
+          }
+          finally { Pop-Location }
+
+      - name: Package Winamp plugin for both architectures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dist = "m4a-to-mp3\winamp-plugin\dist"
+          Copy-Item "m4a-to-mp3\publish\ffmpeg.exe" "$dist\in_m4a_ffmpeg.exe" -Force
+          Copy-Item "m4a-to-mp3\publish\ffprobe.exe" "$dist\in_m4a_ffprobe.exe" -Force
+          @"
+          M4A Input for Winamp — pirtech
+          =================================
+          Original Winamp Input plugin. Supports .m4a (AAC and ALAC) through FFmpeg.
+          Features: Unicode filenames, duration probe, accurate seek, pause/resume,
+          stereo 16-bit PCM output at 44.1 kHz, and x86/x64 Winamp builds.
+
+          Installation:
+          1. Close Winamp.
+          2. Open the folder that contains winamp.exe.
+          3. Copy the contents of the matching architecture folder (x86 or x64)
+             into its Plugins folder.
+          4. Copy in_m4a_ffmpeg.exe and in_m4a_ffprobe.exe next to in_m4a.dll.
+          5. Start Winamp and play a .m4a file.
+
+          The x64 FFmpeg helper also works with 32-bit Winamp on 64-bit Windows.
+          This plugin is an independent implementation; it does not replace
+          Winamp's other input plugins.
+          "@ | Set-Content -Path "$dist\README.txt" -Encoding utf8
+          $zip = "output\M4A-to-MP3-Winamp-Plugin.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path "$dist\*" -DestinationPath $zip -CompressionLevel Optimal
+          if ((Get-Item $zip).Length -lt 10000000) { throw "Winamp plugin package is unexpectedly small." }
+
       - name: Audio conversion, probe and progress smoke tests
         shell: pwsh
         run: |
@@ -123,6 +189,14 @@ jobs:
           $summary = "Installer: " + $installer.Name + [Environment]::NewLine + "Size: " + $installer.Length + " bytes" + [Environment]::NewLine + "SHA-256: " + $hash
           $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
+      - name: Upload Winamp plugin artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: M4A-to-MP3-Winamp-Plugin-v2.0.0
+          path: output/M4A-to-MP3-Winamp-Plugin.zip
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
@@ -140,7 +214,9 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
-          files: output/M4A-to-MP3-Setup.exe
+          files: |
+            output/M4A-to-MP3-Setup.exe
+            output/M4A-to-MP3-Winamp-Plugin.zip
           body: |
             ## Конвертер м4а в мп3 — Windows 2.0.0
 
