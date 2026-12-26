@@ -868,9 +868,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             int minor = version.FileMinorPart;
 
             // Winamp 5.05 uses the classic ANSI Input API. The Unicode API is
-            // used by later Winamp builds; unknown version resources default
+            // used by Winamp 5.3+; unknown version resources default
             // to ANSI for 32-bit players to maximize old-player compatibility.
-            return major == 0 || major < 5 || (major == 5 && minor < 32);
+            return major == 0 || major < 5 || (major == 5 && minor < 30);
         }
         catch
         {
