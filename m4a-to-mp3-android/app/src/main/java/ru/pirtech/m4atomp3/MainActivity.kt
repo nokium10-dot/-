@@ -73,13 +73,20 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ConverterTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = darkColorScheme(
             primary = Violet, onPrimary = Bg, secondary = Mint, onSecondary = Bg,
             tertiary = Pink, background = Bg, onBackground = Color(0xFFF7F3FF),
             surface = Color(0xFF1B1B2A), onSurface = Color(0xFFF7F3FF),
             surfaceVariant = Color(0xFF28283D), onSurfaceVariant = Muted,
-            outline = Color(0xFF48465F)
+            outline = Color(0xFF5C5878)
+        ),
+        motionScheme = MotionScheme.expressive(),
+        shapes = Shapes(
+            small = RoundedCornerShape(14.dp),
+            medium = RoundedCornerShape(22.dp),
+            large = RoundedCornerShape(30.dp),
+            extraLarge = RoundedCornerShape(38.dp)
         ),
         content = content
     )
@@ -278,9 +285,9 @@ private fun HomeScreen(
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("АУДИО · КОНВЕРТЕР", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Text("M4A в MP3", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.2).sp)
-                    Text("Чисто. Быстро. Без потери исходников.", color = Muted, fontSize = 12.sp)
+                    Text("AUDIO WORKSPACE  ·  EXPRESSIVE", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                    Text("M4A  →  MP3", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp)
+                    Text("Аудио-конвертер нового поколения", color = Muted, fontSize = 12.sp)
                 }
                 Box(Modifier.size(58.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF6754A8), Color(0xFF314B69)))), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(31.dp))
@@ -305,7 +312,7 @@ private fun HomeScreen(
                     if (running) {
                         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Выполнение очереди", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("КОНВЕРТАЦИЯ В ПРОЦЕССЕ", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                                 Spacer(Modifier.weight(1f))
                                 Text(progressPercent.coerceIn(0, 100).toString() + "%", color = Mint, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                             }
@@ -314,12 +321,13 @@ private fun HomeScreen(
                                 animationSpec = spring(dampingRatio = 0.9f, stiffness = 85f),
                                 label = "expressiveQueueProgress"
                             )
-                            LinearProgressIndicator(
+                            LinearWavyProgressIndicator(
                                 progress = { animatedProgress },
-                                modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)),
+                                modifier = Modifier.fillMaxWidth().height(34.dp),
                                 color = Mint,
                                 trackColor = Color.White.copy(alpha = 0.12f),
-                                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
+                                wavelength = 34.dp,
+                                waveSpeed = 26.dp
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -608,8 +616,8 @@ private fun SettingsScreen(bitrate: Int, outputName: String, outputUri: String?,
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("О приложении", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("Конвертер м4а в мп3 · 1.0.0", color = Violet, fontSize = 13.sp)
-                Text("Локальная пакетная конвертация. Очередь и настройки сохраняются между запусками.", color = Muted, fontSize = 11.sp)
+                Text("Конвертер м4а в мп3 · 1.1.0", color = Violet, fontSize = 13.sp)
+                Text("Локальная пакетная конвертация, волновой индикатор Material 3 Expressive и встроенная проверка обновлений.", color = Muted, fontSize = 11.sp)
             }
         }
     }

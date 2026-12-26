@@ -26,7 +26,24 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.6.0"
+
+      - name: Restore persistent APK signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: m4a-to-mp3-android-signing-key-v1
+
+      - name: Prepare signing key for future in-app updates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          fi
 
       - name: Compile, lint and run unit tests
         working-directory: m4a-to-mp3-android
@@ -39,11 +56,11 @@ jobs:
           SOURCE_APK="m4a-to-mp3-android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$SOURCE_APK"
           mkdir -p output
-          cp "$SOURCE_APK" "output/M4A-to-MP3-Android-v1.0.2.apk"
+          cp "$SOURCE_APK" "output/M4A-to-MP3-Android-v1.1.0.apk"
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          apk = Path("output/M4A-to-MP3-Android-v1.0.2.apk")
+          apk = Path("output/M4A-to-MP3-Android-v1.1.0.apk")
           assert apk.stat().st_size > 15 * 1024 * 1024, f"APK unexpectedly small: {apk.stat().st_size}"
           with zipfile.ZipFile(apk) as z:
               bad = z.testzip()
@@ -55,14 +72,14 @@ jobs:
               assert any("/x86_64/" in n for n in native), "x86_64 FFmpeg native library missing"
           print(f"APK archive is valid: {apk.stat().st_size} bytes")
           PY
-          sha256sum "output/M4A-to-MP3-Android-v1.0.2.apk" | tee output/SHA256SUMS.txt
+          sha256sum "output/M4A-to-MP3-Android-v1.1.0.apk" | tee output/SHA256SUMS.txt
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: M4A-to-MP3-Android-APK-v1.0.2
+          name: M4A-to-MP3-Android-APK-v1.1.0
           path: |
-            output/M4A-to-MP3-Android-v1.0.2.apk
+            output/M4A-to-MP3-Android-v1.1.0.apk
             output/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
@@ -71,27 +88,27 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[android-release]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.0.2
-          name: Конвертер м4а в мп3 — Android 1.0.1
+          tag_name: android-v1.1.0
+          name: Конвертер м4а в мп3 — Android 1.1.0
           draft: false
           prerelease: false
           files: |
-            output/M4A-to-MP3-Android-v1.0.2.apk
+            output/M4A-to-MP3-Android-v1.1.0.apk
             output/SHA256SUMS.txt
           body: |
-            ## Конвертер м4а в мп3 — Android 1.0.1
+            ## Конвертер м4а в мп3 — Android 1.1.0
 
-            Обновление производительности и сохранения. Скачайте APK и откройте его на Android. APK подписан Android debug certificate для прямой установки; это не Play Store release.
+            Обновление интерфейса и встроенный механизм обновлений. APK подписан стабильным debug-ключом, сохранённым в GitHub Actions cache, чтобы следующие версии можно было устанавливать поверх предыдущих.
 
             Изменения:
+            - Обновлён Compose BOM до 2026.12.00 и Material 3 Expressive до стабильной версии 1.5.0.
+            - Новая выразительная тема и motion scheme Material 3.
+            - Волновой LinearWavyProgressIndicator в стиле «змейки» для конвертации и загрузки обновлений.
+            - Встроенная проверка новых Android-релизов GitHub, скачивание APK и запуск системного установщика Android.
+            - Можно продолжать использовать выбор файлов/папок, очередь и сохранение в Download/Конвертер м4а в мп3.
             - До 75% доступных приложению логических CPU-ядер используются как лимит параллельных задач конвертации.
-            - Однопоточные FFmpeg-задачи выполняются параллельно, чтобы задействовать несколько ядер смартфона без неограниченного числа потоков.
-            - Material 3 Expressive-полоска показывает процент, число обработанных файлов, примерное оставшееся время и текущие задачи на основе статистики FFmpeg.
-            - По умолчанию MP3 сохраняются в общей памяти телефона: Download/Конвертер м4а в мп3.
-            - На Android 10+ папка и файлы создаются через MediaStore; на Android 7–9 запрашивается разрешение на запись в общую Download.
-            - Можно по-прежнему выбрать собственную папку через системный пикер Android.
 
-            Остальные функции: множественный выбор M4A, сканирование папок и подпапок, очередь, MP3 128/192/256/320 кбит/с, фоновые уведомления и защита от перезаписи файлов.
+            Важно: при переходе с предыдущих APK, собранных временным ключом GitHub runner, может потребоваться один раз удалить старую версию и установить эту заново. Последующие обновления будут использовать сохранённую подпись.
 
             Совместимость: Android 7.0 (API 24) и новее. В APK включены arm64-v8a и x86_64.
 

@@ -32,3 +32,10 @@ Android 7.0 (API 24) и новее. Пакет FFmpegKit Maintained audio 8.1.9 
 ## Сборка
 Проект находится в каталоге m4a-to-mp3-android. Используются JDK 17, Gradle 8.13, Android Gradle Plugin 8.13.2 и Kotlin 2.2.21.
 Команда: gradle :app:assembleDebug -p m4a-to-mp3-android.
+
+
+## Android 1.1.0
+- Material 3 Expressive 1.5.0 and expressive motion/theme.
+- Official LinearWavyProgressIndicator for conversion and update download progress.
+- In-app GitHub release checker, APK download, and Android package installer handoff.
+- The updater uses HTTPS GitHub releases and only considers tags with the `android-v` prefix.
