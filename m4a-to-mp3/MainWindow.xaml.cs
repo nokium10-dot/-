@@ -170,6 +170,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        // Keep the build-time WPF startup test offline and deterministic.
+        if (App.IsSmokeTest) return;
         _ = CheckForUpdatesAsync(false);
     }
 

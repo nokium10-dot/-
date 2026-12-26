@@ -9,6 +9,9 @@ namespace M4aToMp3;
 
 public partial class App : System.Windows.Application
 {
+    private bool _smokeTestFailed;
+    public static bool IsSmokeTest { get; private set; }
+
     public App()
     {
         AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
@@ -18,19 +21,30 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        base.OnStartup(e);
-        bool smokeTest = Array.Exists(e.Args,
+        IsSmokeTest = Array.Exists(e.Args,
             arg => string.Equals(arg, "--smoke-test-xaml", StringComparison.OrdinalIgnoreCase));
+
+        base.OnStartup(e);
 
         try
         {
-            // Create the main window explicitly so startup can be validated before release.
+            // Build the real window and, in smoke-test mode, also activate all
+            // XAML bindings by showing it invisibly and pumping the UI dispatcher.
             var window = new MainWindow();
             MainWindow = window;
 
-            if (smokeTest)
+            if (IsSmokeTest)
             {
-                Shutdown(0);
+                window.ShowInTaskbar = false;
+                window.ShowActivated = false;
+                window.Opacity = 0;
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,
+                    new Action(() => window.UpdateLayout()));
+                Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
+
+                Shutdown(_smokeTestFailed ? -1 : 0);
                 return;
             }
 
@@ -39,15 +53,13 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             LogException("Application startup", ex);
-
-            if (!smokeTest)
+            if (!IsSmokeTest)
             {
                 MessageBox.Show(
                     "Не удалось запустить конвертер. Подробности записаны в журнал.\n\n"
                     + ex + "\n\nЖурнал: " + GetLogPath(),
                     "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-
             Shutdown(-1);
         }
     }
@@ -56,6 +68,13 @@ public partial class App : System.Windows.Application
         object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         LogException("WPF dispatcher", e.Exception);
+        if (IsSmokeTest)
+        {
+            _smokeTestFailed = true;
+            e.Handled = true;
+            return;
+        }
+
         MessageBox.Show(
             "Во время работы конвертера произошла ошибка. Подробности записаны в журнал.\n\n"
             + e.Exception + "\n\nЖурнал: " + GetLogPath(),

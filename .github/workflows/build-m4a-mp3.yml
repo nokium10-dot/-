@@ -151,7 +151,7 @@ jobs:
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: M4A-to-MP3-Windows-Installer-v2.0.4
+          name: M4A-to-MP3-Windows-Installer-v2.0.5
           path: output/M4A-to-MP3-Setup.exe
           if-no-files-found: error
           retention-days: 30
@@ -160,17 +160,17 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[release]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.4
-          name: Конвертер м4а в мп3 — Windows 2.0.4
+          tag_name: v2.0.5
+          name: Конвертер м4а в мп3 — Windows 2.0.5
           draft: false
           prerelease: false
           make_latest: true
           files: |
             output/M4A-to-MP3-Setup.exe
           body: |
-            ## Конвертер м4а в мп3 — Windows 2.0.4
+            ## Конвертер м4а в мп3 — Windows 2.0.5
 
-            - Исправлен запуск: удалено некорректное процентное значение `MaxWidth` в XAML окна обновления. Перед упаковкой Actions проверяет запуск настоящего WPF-окна в smoke-test режиме.
+            - Исправлены XAML-привязки общего прогресса: `ProgressBar.Value` использует `Mode=OneWay`, так как `OverallProgress` доступен только для чтения.\n            - Smoke-test показывает окно без мерцания, активирует привязки и обрабатывает сообщения диспетчера до упаковки установщика.
 
             Полностью обновлённая Windows-версия с интерфейсом Material 3 Expressive, близким к Android-приложению.
 
