@@ -256,6 +256,8 @@ namespace M4aToMp3
             convertButton.Click += ConvertClick;
             main.Controls.Add(convertButton);
 
+            header.BringToFront();
+
             main.Resize += delegate
             {
                 queueView.Width = main.ClientSize.Width - 48;
