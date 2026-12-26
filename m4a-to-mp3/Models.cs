@@ -24,7 +24,7 @@ public sealed class QueueEntry : INotifyPropertyChanged
     public string ErrorText { get => _errorText; set { _errorText = value ?? ""; OnPropertyChanged(); } }
 
     [XmlIgnore]
-    public double Progress { get => _progress; set { _progress = Math.Clamp(value, 0, 100); OnPropertyChanged(); OnPropertyChanged(nameof(ProgressText)); } }
+    public double Progress { get => _progress; set { _progress = Math.Max(0, Math.Min(100, value)); OnPropertyChanged(); OnPropertyChanged(nameof(ProgressText)); } }
 
     [XmlIgnore]
     public double DurationSeconds { get => _durationSeconds; set { _durationSeconds = Math.Max(0, value); OnPropertyChanged(); } }
@@ -80,6 +80,6 @@ public sealed class AppState
 
 public static class AppVersion
 {
-    public const string Current = "2.0.1";
+    public const string Current = "2.0.2";
     public static Version Parsed => Version.Parse(Current);
 }
