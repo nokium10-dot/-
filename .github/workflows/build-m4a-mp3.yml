@@ -181,9 +181,11 @@ jobs:
           $ErrorActionPreference = "Stop"
           $ffmpeg = (Resolve-Path "m4a-to-mp3\publish\ffmpeg.exe").Path
           $ffprobe = (Resolve-Path "m4a-to-mp3\publish\ffprobe.exe").Path
-          $testInput = Join-Path $env:RUNNER_TEMP "windows-converter-smoke.m4a"
-          $testOutput = Join-Path $env:RUNNER_TEMP "windows-converter-smoke.mp3"
-          $probeJson = Join-Path $env:RUNNER_TEMP "windows-converter-probe.json"
+          # Spaces in both filenames intentionally exercise the .NET Framework argument escaping.
+          $testInput = Join-Path $env:RUNNER_TEMP "windows converter smoke input.m4a"
+          $testOutput = Join-Path $env:RUNNER_TEMP "windows converter smoke output.mp3"
+          $engineOutput = Join-Path $env:RUNNER_TEMP "engine generated output.mp3"
+          $probeJson = Join-Path $env:RUNNER_TEMP "windows converter probe.json"
 
           & $ffmpeg -hide_banner -loglevel error -f lavfi -i "sine=frequency=440:duration=3" -c:a aac -b:a 192k -y $testInput
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $testInput)) { throw "Could not generate test M4A." }
@@ -200,7 +202,11 @@ jobs:
           & $ffmpeg -hide_banner -loglevel error -i $testOutput -f null NUL
           if ($LASTEXITCODE -ne 0) { throw "The generated MP3 cannot be decoded." }
 
-          "FFmpeg 7.0.1 x64; FFprobe metadata scan; AAC M4A to MP3 320 kbit/s; MP3 decode validation: PASS" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          # Run the actual C# ConversionEngine source targeting .NET Framework 4.6.1.
+          dotnet run --project "tests\ConversionEngineSmoke.csproj" --configuration Release --no-launch-profile -- $ffmpeg $ffprobe $testInput $engineOutput
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $engineOutput)) { throw "The .NET Framework ConversionEngine integration smoke test failed." }
+
+          "FFmpeg 7.0.1 x64; FFprobe; AAC M4A to MP3 320 kbit/s; .NET Framework engine probe/encode/quoted-path/progress integration: PASS" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Install Inno Setup
         shell: pwsh
