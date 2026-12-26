@@ -20,6 +20,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -575,7 +577,7 @@ private fun QueueRow(item: AudioItem, onRemove: () -> Unit) {
 
 @Composable
 private fun SettingsScreen(bitrate: Int, outputName: String, outputUri: String?, onBitrate: (Int) -> Unit, onOutput: () -> Unit, onResetOutput: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("Настройки", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
         Text("Качество и место сохранения", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
@@ -612,6 +614,8 @@ private fun SettingsScreen(bitrate: Int, outputName: String, outputUri: String?,
                 Text("По умолчанию: общая папка Download/Конвертер м4а в мп3 во внутренней памяти телефона.", color = Muted, fontSize = 11.sp)
             }
         }
+        Spacer(Modifier.height(14.dp))
+        UpdateCard()
         Spacer(Modifier.height(14.dp))
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
