@@ -1,6 +1,10 @@
 name: Build M4A to MP3 installer
 
 on:
+  push:
+    paths:
+      - "m4a-to-mp3/**"
+      - ".github/workflows/build-m4a-mp3.yml"
   workflow_dispatch:
 
 permissions:
