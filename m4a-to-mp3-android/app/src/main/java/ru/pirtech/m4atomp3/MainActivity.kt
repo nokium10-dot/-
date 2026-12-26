@@ -601,7 +601,7 @@ private fun SettingsScreen(bitrate: Int, outputName: String, outputUri: String?,
                 }
                 ExpressiveButton("Выбрать папку", Icons.Default.FolderOpen, Mint, Modifier.fillMaxWidth(), onOutput, outlined = true)
                 if (outputUri != null) ExpressiveTextButton("Сбросить папку", Pink, Modifier.align(Alignment.End), onResetOutput)
-                Text("По умолчанию: общая папка Music/Конвертер м4а в мп3 во внутренней памяти телефона.", color = Muted, fontSize = 11.sp)
+                Text("По умолчанию: общая папка Download/Конвертер м4а в мп3 во внутренней памяти телефона.", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(14.dp))
