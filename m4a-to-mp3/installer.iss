@@ -44,28 +44,6 @@ Filename: "{tmp}\NDP48-x86-x64-AllOS-ENU.exe"; Parameters: "/q /norestart"; Stat
 Filename: "{app}\Конвертер м4а в мп3.exe"; Description: "Запустить {#MyAppName}"; Flags: postinstall nowait skipifsilent
 
 [Code]
-function IsWindows7: Boolean;
-var
-  ProductName: String;
-begin
-  Result := RegQueryStringValue(HKLM,
-    'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'ProductName', ProductName)
-    and (Pos('Windows 7', ProductName) > 0);
-end;
-
-function NeedsWin7Ucrt: Boolean;
-begin
-  if not IsWindows7 then
-  begin
-    Result := False;
-    exit;
-  end;
-  if IsWin64 then
-    Result := not FileExists(ExpandConstant('{syswow64}\ucrtbase.dll'))
-  else
-    Result := not FileExists(ExpandConstant('{sys}\ucrtbase.dll'));
-end;
-
 function IsDotNet48Installed: Boolean;
 var
   ReleaseValue: Cardinal;
