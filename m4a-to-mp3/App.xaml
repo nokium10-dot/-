@@ -30,7 +30,7 @@
         </LinearGradientBrush>
         <DropShadowEffect x:Key="SoftShadow" BlurRadius="28" ShadowDepth="8" Opacity=".24" Color="#000000"/>
         <Style TargetType="{x:Type TextBlock}">
-            <Setter Property="FontFamily" Value="Segoe UI Variable"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
             <Setter Property="Foreground" Value="#F7F3FF"/>
             <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
         </Style>
@@ -39,7 +39,7 @@
             <Setter Property="Background" Value="#292940"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="16,11"/>
-            <Setter Property="FontFamily" Value="Segoe UI Variable"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
