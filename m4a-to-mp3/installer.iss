@@ -35,7 +35,7 @@ Source: "bin\Release\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "ucrt\Windows6.1-KB2999226-x86.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWin7Ucrt and not IsWin64
 Source: "ucrt\Windows6.1-KB2999226-x64.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWin7Ucrt and IsWin64
-Source: "redist\dotNetFx40_Full_x86_x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsDotNet4Installed
+Source: "redist\NDP48-x86-x64-AllOS-ENU.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsDotNet48Installed
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\Конвертер м4а в мп3.exe"
@@ -70,17 +70,11 @@ begin
     Result := not FileExists(ExpandConstant('{sys}\ucrtbase.dll'));
 end;
 
-function IsDotNet4Installed: Boolean;
+function IsDotNet48Installed: Boolean;
 var
-  InstallValue: Cardinal;
+  ReleaseValue: Cardinal;
 begin
   Result := RegQueryDWordValue(HKLM,
-    'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Install', InstallValue)
-    and (InstallValue = 1);
-  if not Result then
-  begin
-    Result := RegQueryDWordValue(HKLM,
-      'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Client', 'Install', InstallValue)
-      and (InstallValue = 1);
-  end;
+    'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', ReleaseValue)
+    and (ReleaseValue >= 528040);
 end;
