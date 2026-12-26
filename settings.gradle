@@ -17,3 +17,5 @@ include ':app'
 include ':pip'
 include ':phonelife'
 include ':phone-empire'
+
+include ':editor'
