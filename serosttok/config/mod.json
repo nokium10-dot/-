@@ -2,16 +2,18 @@
   "product": "SerostTok",
   "upstream": {
     "packageName": "com.zhiliaoapp.musically",
-    "versionName": "48.4.2",
-    "versionCode": 2024804020,
-    "verifiedAt": "2026-12-27",
-    "distribution": "Google Play listing is the official install source"
+    "officialListing": "https://play.google.com/store/apps/details?id=com.zhiliaoapp.musically",
+    "lastListingUpdate": "2026-12-23",
+    "candidateVersionFromThirdPartyListing": "48.4.2",
+    "candidateVersionCode": 2024804020,
+    "officialBinaryAcquired": false,
+    "officialSignerVerified": false
   },
   "branding": {
     "author": "pir",
     "telegramUrl": "https://t.me/finance156",
     "theme": "British grey / Serost",
-    "designSystem": "Material 3 Expressive"
+    "designSystem": "Material 3 Expressive only"
   },
   "updater": {
     "provider": "GitHub Releases",
