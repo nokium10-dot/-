@@ -41,16 +41,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
 
 @Composable
 internal fun LiquidGlassNavigationBar(
-    backdrop: LayerBackdrop,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     blurDp: Float,
@@ -61,7 +54,6 @@ internal fun LiquidGlassNavigationBar(
     modifier: Modifier = Modifier
 ) {
     AnimatedGlassTabs(
-        backdrop = backdrop,
         labels = listOf("Конвертер", "Очередь", "Настройки"),
         icons = listOf(Icons.Default.AudioFile, Icons.Default.LibraryMusic, Icons.Default.Tune),
         accents = listOf(Color(0xFFB8A7FF), Color(0xFFFFB5D2), Color(0xFF8FE5D5)),
@@ -82,7 +74,6 @@ internal fun LiquidGlassNavigationBar(
 
 @Composable
 internal fun LiquidGlassModeTabs(
-    backdrop: LayerBackdrop,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     blurDp: Float,
@@ -93,7 +84,6 @@ internal fun LiquidGlassModeTabs(
     modifier: Modifier = Modifier
 ) {
     AnimatedGlassTabs(
-        backdrop = backdrop,
         labels = listOf("M4A", "MP4", "VK → AVI"),
         icons = listOf(Icons.Default.AudioFile, Icons.Default.Movie, Icons.Default.Link),
         accents = listOf(Color(0xFFB8A7FF), Color(0xFF8FE5D5), Color(0xFF8FE5D5)),
@@ -114,7 +104,6 @@ internal fun LiquidGlassModeTabs(
 
 @Composable
 private fun AnimatedGlassTabs(
-    backdrop: LayerBackdrop,
     labels: List<String>,
     icons: List<ImageVector>,
     accents: List<Color>,
@@ -135,24 +124,26 @@ private fun AnimatedGlassTabs(
         modifier
             .height(height)
             .fillMaxWidth()
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { RoundedCornerShape(cornerRadius) },
-                effects = {
-                    vibrancy()
-                    blur(blurDp.coerceIn(2f, 34f).dp.toPx())
-                    if (liquidMode && refractionEnabled) {
-                        lens(
-                            (blurDp.coerceIn(2f, 34f) * 0.78f).dp.toPx(),
-                            (blurDp.coerceIn(2f, 34f) * 1.28f).dp.toPx(),
-                            chromaticAberration = true
-                        )
-                    }
-                },
-                highlight = { Highlight.Default.copy(alpha = highlightAlpha.coerceIn(0f, 1f)) },
-                onDrawSurface = {
-                    drawRect(Color(0xFF171827).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f)))
-                }
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = (highlightAlpha * 0.18f + blurDp / 300f).coerceIn(0f, 0.28f)),
+                        (if (liquidMode) Color(0xFF292640) else Color(0xFF242A38)).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f)),
+                        Color(0xFF182B38).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f))
+                    )
+                )
+            )
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.22f + highlightAlpha.coerceIn(0f, 1f) * 0.16f),
+                        Color(0xFFB8A7FF).copy(alpha = if (refractionEnabled) 0.24f else 0.12f),
+                        Color(0xFF8FE5D5).copy(alpha = 0.15f)
+                    )
+                ),
+                RoundedCornerShape(cornerRadius)
             )
             .padding(4.dp)
     ) {

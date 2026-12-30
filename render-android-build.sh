@@ -174,7 +174,7 @@ unzip -Z1 "$SOURCE_APK" > "$TMP_DIR/apk-entries.txt"
 grep -q '^lib/arm64-v8a/' "$TMP_DIR/apk-entries.txt"
 grep -q '^lib/x86_64/' "$TMP_DIR/apk-entries.txt"
 
-APK_NAME="M4A-to-MP3-Android-v1.5.0-render.apk"
+APK_NAME="M4A-to-MP3-Android-v1.5.1-render.apk"
 cp "$SOURCE_APK" "$PUBLISH_DIR/$APK_NAME"
 sha256sum "$PUBLISH_DIR/$APK_NAME" > "$PUBLISH_DIR/SHA256SUMS.txt"
 
@@ -184,7 +184,7 @@ cat > "$PUBLISH_DIR/index.html" <<'HTML'
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Конвертер медиа — Android 1.5.0</title>
+  <title>Конвертер медиа — Android 1.5.1</title>
   <style>
     body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101116;color:#f5f5f7;font:16px system-ui,sans-serif}
     main{width:min(560px,calc(100% - 40px));padding:28px;box-sizing:border-box;border:1px solid #343640;border-radius:26px;background:#1a1b22}
@@ -195,9 +195,9 @@ cat > "$PUBLISH_DIR/index.html" <<'HTML'
 </head>
 <body>
   <main>
-    <h1>Конвертер медиа 1.5.0</h1>
+    <h1>Конвертер медиа 1.5.1</h1>
     <p>Android APK, собранный через Render. Этот вариант устанавливается отдельно и не заменяет версию, подписанную GitHub.</p>
-    <a href="/M4A-to-MP3-Android-v1.5.0-render.apk" download>Скачать APK</a>
+    <a href="/M4A-to-MP3-Android-v1.5.1-render.apk" download>Скачать APK</a>
     <small>Перед установкой проверьте, что Android разрешает установку из используемого браузера или файлового менеджера.</small>
   </main>
 </body>
