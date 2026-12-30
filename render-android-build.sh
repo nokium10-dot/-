@@ -54,7 +54,10 @@ yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses >/tmp/android-sdk-licenses.lo
 set -o pipefail
 
 echo "==> Installing Android API 37"
-sdkmanager --sdk_root="$SDK_ROOT" "platforms;android-37"
+sdkmanager --sdk_root="$SDK_ROOT" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
+# Google publishes API 37 as android-37.0; AGP 9.4 resolves compileSdk=37 as android-37.
+mkdir -p "$SDK_ROOT/platforms"
+ln -sfn android-37.0 "$SDK_ROOT/platforms/android-37"
 
 echo "==> Preparing a separate-install variant"
 python3 - <<'PY'
