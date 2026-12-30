@@ -59,13 +59,14 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 .addOption("--no-mtime")
                 .addOption("--newline")
                 .addOption("--no-warnings")
+                .addOption("--live-from-start")
                 .addOption("--socket-timeout", "25")
                 .addOption("--concurrent-fragments", "4")
                 .addOption("-f", "bv*+ba/b")
                 .addOption("--recode-video", "avi")
                 .addOption(
                     "--postprocessor-args",
-                    "VideoConvertor:-threads 0 -c:v mpeg4 -q:v 3 -c:a libmp3lame -b:a 192k"
+                    "VideoConvertor:-threads 0 -c:v mpeg4 -q:v 2 -c:a libmp3lame -b:a 320k"
                 )
                 .addOption("--no-keep-video")
                 .addOption("-o", File(outputDirectory, "%(title).180B [%(id)s].%(ext)s").absolutePath)
