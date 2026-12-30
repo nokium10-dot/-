@@ -1217,7 +1217,7 @@ private fun SettingsScreen(
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("О приложении", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("Конвертер м4а в мп3 · 1.4.0", color = Violet, fontSize = 13.sp)
+                Text("Конвертер м4а в мп3 · 1.5.0", color = Violet, fontSize = 13.sp)
                 Text("Локальная пакетная конвертация M4A и MP4, загрузка VK в AVI, очередь задач и встроенное обновление приложения.", color = Muted, fontSize = 11.sp)
             }
         }
