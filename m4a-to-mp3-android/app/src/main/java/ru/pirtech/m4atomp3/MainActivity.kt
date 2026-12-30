@@ -174,6 +174,7 @@ private fun ConverterApp(
     var showAllFilesExplanation by remember { mutableStateOf(false) }
     var pendingDirectPath by remember { mutableStateOf<String?>(null) }
     var pendingDirectLabel by remember { mutableStateOf<String?>(null) }
+    var pendingVkUrl by remember { mutableStateOf<String?>(null) }
     var progressPercent by remember { mutableIntStateOf(0) }
     var progressDone by remember { mutableIntStateOf(0) }
     var progressTotal by remember { mutableIntStateOf(0) }
@@ -192,18 +193,19 @@ private fun ConverterApp(
     )
     BackHandler(enabled = showBitratePicker) { showBitratePicker = false }
 
-    fun persist() = QueueStore.write(context, queue.toList())
     fun addFiles(uris: List<Uri>, requiredExtension: String = ".m4a", mediaLabel: String = "M4A") {
         var count = 0
         uris.forEach { uri ->
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val name = queryName(context, uri)
-            if (name.endsWith(requiredExtension, true) && queue.none { it.uri == uri.toString() }) {
-                queue.add(AudioItem(UUID.randomUUID().toString(), uri.toString(), name, querySize(context, uri)))
-                count++
+            if (name.endsWith(requiredExtension, true)) {
+                val item = AudioItem(UUID.randomUUID().toString(), uri.toString(), name, querySize(context, uri))
+                if (QueueStore.addItem(context, item)) {
+                    queue.add(item)
+                    count++
+                }
             }
         }
-        persist()
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         Toast.makeText(
             context,
@@ -299,7 +301,7 @@ private fun ConverterApp(
         QueueStore.setBitrate(context, bitrate)
         WorkManager.getInstance(context).enqueueUniqueWork(
             ConvertWorker.UNIQUE_WORK,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             OneTimeWorkRequestBuilder<ConvertWorker>().build()
         )
     }
@@ -311,8 +313,43 @@ private fun ConverterApp(
         else Toast.makeText(context, "Нужно разрешение на запись в общую папку Download на этой версии Android.", Toast.LENGTH_LONG).show()
     }
 
-    fun requestConversionStart() {
+    fun enqueueVkDownload(url: String) {
+        val request = OneTimeWorkRequestBuilder<VKDownloadWorker>()
+            .setInputData(workDataOf(VKDownloadWorker.KEY_URL to url))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            VKDownloadWorker.UNIQUE_WORK,
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    val legacyVkPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val url = pendingVkUrl
+        pendingVkUrl = null
+        if (granted && !url.isNullOrBlank()) {
+            enqueueVkDownload(url)
+        } else if (!granted) {
+            Toast.makeText(context, "Для сохранения AVI в общую папку Download нужно разрешение на запись.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun requestVkDownload(url: String) {
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingVkUrl = url
+            legacyVkPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            enqueueVkDownload(url)
+        }
+    }
+
+    fun requestConversionStart() {
+        val needsLegacyPublicWrite = outputUri == null || OutputTarget.fileSystemPath(outputUri) != null
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && needsLegacyPublicWrite &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
             legacyStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -370,8 +407,9 @@ private fun ConverterApp(
                         displayName,
                         importedFile.length()
                     )
-                    queue.add(importedItem)
-                    persist()
+                    if (QueueStore.addItem(context, importedItem)) {
+                        queue.add(importedItem)
+                    }
                     tab = if (isMp4) 1 else 0
                     enqueueConversion()
                     Toast.makeText(context, "Извлекаю аудио в MP3: " + displayName, Toast.LENGTH_LONG).show()
@@ -424,21 +462,15 @@ private fun ConverterApp(
                     )
                     2 -> VKDownloadScreen(
                         workInfo = vkWorkInfo,
-                        onStart = { url ->
-                            val request = OneTimeWorkRequestBuilder<VKDownloadWorker>()
-                                .setInputData(workDataOf(VKDownloadWorker.KEY_URL to url))
-                                .build()
-                            WorkManager.getInstance(context).enqueueUniqueWork(
-                                VKDownloadWorker.UNIQUE_WORK,
-                                ExistingWorkPolicy.KEEP,
-                                request
-                            )
-                        },
+                        onStart = { url -> requestVkDownload(url) },
                         onCancel = { WorkManager.getInstance(context).cancelUniqueWork(VKDownloadWorker.UNIQUE_WORK) }
                     )
                     3 -> QueueScreen(
                         queue, running,
-                        onRemove = { item -> queue.removeAll { it.id == item.id }; persist() },
+                        onRemove = { item ->
+                            QueueStore.removeItem(context, item.id)
+                            queue.removeAll { it.id == item.id }
+                        },
                         onClear = { showClear = true },
                         onStart = { requestConversionStart() },
                         onAdd = { filesPicker.launch(arrayOf("audio/*")) }
@@ -477,7 +509,15 @@ private fun ConverterApp(
         onDismissRequest = { showClear = false },
         title = { Text("Очистить очередь?") },
         text = { Text("Готовые MP3 останутся на месте. Будут удалены только записи очереди.") },
-        confirmButton = { ExpressiveTextButton("Очистить", Pink) { queue.clear(); persist(); showClear = false } },
+        confirmButton = {
+            ExpressiveTextButton("Очистить", Pink) {
+                if (!running) {
+                    QueueStore.clear(context)
+                    queue.clear()
+                }
+                showClear = false
+            }
+        },
         dismissButton = { ExpressiveTextButton("Отмена", Violet) { showClear = false } },
         containerColor = Color(0xFF222238)
     )
@@ -1034,7 +1074,7 @@ private fun QueueScreen(queue: List<AudioItem>, running: Boolean, onRemove: (Aud
                 Text(queue.size.toString() + " файлов · порядок обработки", color = Muted, fontSize = 12.sp)
             }
             IconActionButton(Icons.Default.Add, "Добавить", Violet, onAdd)
-            IconActionButton(Icons.Default.ClearAll, "Очистить", Pink, onClear, enabled = queue.isNotEmpty())
+            IconActionButton(Icons.Default.ClearAll, "Очистить", Pink, onClear, enabled = queue.isNotEmpty() && !running)
         }
         if (queue.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1047,15 +1087,15 @@ private fun QueueScreen(queue: List<AudioItem>, running: Boolean, onRemove: (Aud
             }
         } else {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(queue, key = { it.id }) { item -> QueueRow(item) { onRemove(item) } }
+                items(queue, key = { it.id }) { item -> QueueRow(item, canRemove = !running) { onRemove(item) } }
             }
-            ExpressiveButton(if (running) "Конвертация выполняется" else "Начать конвертацию", if (running) Icons.Default.Refresh else Icons.Default.PlayArrow, Mint, Modifier.fillMaxWidth().padding(bottom = 14.dp), onStart)
+            ExpressiveButton(if (running) "Добавить ожидающие файлы" else "Начать конвертацию", if (running) Icons.Default.Add else Icons.Default.PlayArrow, Mint, Modifier.fillMaxWidth().padding(bottom = 14.dp), onStart)
         }
     }
 }
 
 @Composable
-private fun QueueRow(item: AudioItem, onRemove: () -> Unit) {
+private fun QueueRow(item: AudioItem, canRemove: Boolean, onRemove: () -> Unit) {
     val tint = when (item.status) { "Готово" -> Mint; "Ошибка" -> Pink; "Конвертируется" -> Violet; else -> Muted }
     Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xB91E2031)), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 13.dp, end = 7.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1068,7 +1108,7 @@ private fun QueueRow(item: AudioItem, onRemove: () -> Unit) {
                 Text(formatSize(item.size) + " · " + item.status, color = tint, fontSize = 11.sp)
                 if (item.output.isNotBlank()) Text(item.output, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconActionButton(Icons.Default.Delete, "Удалить", Muted, onRemove, size = 40.dp, iconSize = 18.dp)
+            IconActionButton(Icons.Default.Delete, "Удалить", Muted, onRemove, enabled = canRemove, size = 40.dp, iconSize = 18.dp)
         }
     }
 }
@@ -1125,7 +1165,26 @@ internal object QueueStore {
         }.getOrDefault(emptyList())
     }
     @Synchronized
-    fun write(context: android.content.Context, items: List<AudioItem>) {
+    fun addItem(context: android.content.Context, item: AudioItem): Boolean {
+        val current = read(context).toMutableList()
+        if (current.any { it.uri == item.uri }) return false
+        current.add(item)
+        write(context, current)
+        return true
+    }
+
+    @Synchronized
+    fun removeItem(context: android.content.Context, id: String) {
+        write(context, read(context).filterNot { it.id == id })
+    }
+
+    @Synchronized
+    fun clear(context: android.content.Context) {
+        write(context, emptyList())
+    }
+
+    @Synchronized
+    private fun write(context: android.content.Context, items: List<AudioItem>) {
         val array = org.json.JSONArray()
         items.forEach { item -> array.put(org.json.JSONObject().put("id", item.id).put("uri", item.uri).put("name", item.name).put("size", item.size).put("status", item.status).put("output", item.output)) }
         prefs(context).edit().putString(KEY_QUEUE, array.toString()).apply()
@@ -1189,12 +1248,19 @@ private fun querySize(context: android.content.Context, uri: Uri): Long = runCat
 }.getOrDefault(0L)
 private fun scanM4a(context: android.content.Context, treeUri: Uri): List<Uri> {
     val result = mutableListOf<Uri>()
-    fun walk(folder: DocumentFile) {
-        folder.listFiles().forEach { file ->
-            if (file.isDirectory) walk(file) else if (file.isFile && file.name?.endsWith(".m4a", true) == true) result.add(file.uri)
+    val root = runCatching { DocumentFile.fromTreeUri(context, treeUri) }.getOrNull() ?: return result
+    val folders = java.util.ArrayDeque<DocumentFile>()
+    folders.addLast(root)
+    while (folders.isNotEmpty()) {
+        val folder = folders.removeFirst()
+        val children = runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
+        children.forEach { file ->
+            when {
+                file.isDirectory -> folders.addLast(file)
+                file.isFile && file.name?.endsWith(".m4a", true) == true -> result.add(file.uri)
+            }
         }
     }
-    runCatching { DocumentFile.fromTreeUri(context, treeUri)?.let(::walk) }
     return result
 }
 private fun formatSize(bytes: Long): String = when {

@@ -30,7 +30,7 @@ Android 7.0 (API 24) и новее. Пакет FFmpegKit Maintained audio 8.1.9 
 - https://github.com/ffmpegkit-maintained/ffmpeg/blob/main/docs/CORRESPONDING-SOURCE.md
 
 ## Сборка
-Проект находится в каталоге m4a-to-mp3-android. Используются JDK 17, Gradle 9.6.0 и Android Gradle Plugin 9.4.0 со встроенной поддержкой Kotlin; Kotlin Gradle Plugin и Compose Compiler plugin 2.5.0.
+Проект находится в каталоге m4a-to-mp3-android. Используются JDK 17, Gradle 9.6.0 и Android Gradle Plugin 9.4.0 и Compose Compiler plugin 2.5.0 (AGP 9 использует встроенную поддержку Kotlin).
 Команда: gradle :app:assembleDebug -p m4a-to-mp3-android.
 
 
@@ -61,7 +61,7 @@ Android restricts the system document-tree picker from granting the internal-sto
 ## Android 1.4.0 — объединение медиа-инструментов
 - Добавлена вкладка VK: загрузка доступных видео из VK и VK Live с обработкой ссылок вида `vkvideo.ru/live-OWNER_ID_VIDEO_ID`.
 - Ссылки VK Live нормализуются в адрес соответствующей страницы видео перед передачей встроенному загрузчику.
-- Видеофайлы загружаются в `Download/VK Видео` в AVI с перекодированием видео в MPEG-4 Part 2 с высоким качеством (FFmpeg q:v 2) и аудио в MP3 320 кбит/с; это реальное перекодирование, а не переименование расширения. На Android 10+ AVI публикуется через MediaStore без разрешения на все файлы.
+- Видеофайлы загружаются в `Download/VK Видео` в AVI с перекодированием видео в MPEG-4 Part 2 с высоким качеством (FFmpeg q:v 2) и аудио в MP3 320 кбит/с; это реальное перекодирование, а не переименование расширения. На Android 10+ AVI публикуется через MediaStore; на Android 7–9 сохраняется в общей Download/VK Видео после стандартного разрешения на запись.
 - Добавлена отдельная вкладка MP4 → MP3: извлекается первая доступная аудиодорожка; исходное видео не изменяется.
 - M4A → MP3 остаётся доступным в прежней вкладке, а MP4 и M4A используют общую очередь и прежний каталог результатов.
 - Нижняя панель обновлена до плавающего Liquid Glass на базе AndroidLiquidGlass / Backdrop от Kyant.

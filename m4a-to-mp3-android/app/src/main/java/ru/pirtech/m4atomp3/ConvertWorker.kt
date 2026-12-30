@@ -118,6 +118,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                             QueueStore.updateItem(applicationContext, item.id) {
                                 it.copy(status = "Готово", output = saved)
                             }
+                            deleteImportedSourceIfOwned(item)
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
@@ -137,7 +138,8 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             }.awaitAll()
         }
 
-        val finalItems = QueueStore.read(applicationContext)
+        val pendingIds = pending.mapTo(mutableSetOf()) { it.id }
+        val finalItems = QueueStore.read(applicationContext).filter { it.id in pendingIds }
         val successes = finalItems.count { it.status == "Готово" }
         val failures = finalItems.count { it.status == "Ошибка" }
         storeProgress(100, pending.size, pending.size, 0L, parallelism, "Готово")
@@ -325,12 +327,16 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             target = File(directory, base + " (" + suffix + ").mp3")
             suffix++
         }
-        source.copyTo(target, overwrite = false)
-        if (!target.isFile || target.length() == 0L) {
+        try {
+            source.copyTo(target, overwrite = false)
+            if (!target.isFile || target.length() != source.length()) {
+                error("MP3 не удалось корректно сохранить в выбранную папку.")
+            }
+            return target.absolutePath
+        } catch (error: Exception) {
             target.delete()
-            error("MP3 не удалось корректно сохранить в выбранную папку.")
+            throw error
         }
-        return target.absolutePath
     }
 
     @android.annotation.TargetApi(Build.VERSION_CODES.Q)
@@ -363,7 +369,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: error("Android не смог создать MP3 в общей папке Download")
         try {
             resolver.openOutputStream(uri, "w")?.use { output ->
@@ -393,8 +399,29 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             target = File(directory, base + " (" + suffix + ").mp3")
             suffix++
         }
-        source.copyTo(target, overwrite = false)
-        return target.absolutePath
+        try {
+            source.copyTo(target, overwrite = false)
+            if (!target.isFile || target.length() != source.length()) {
+                error("MP3 не удалось полностью сохранить в общей папке Download.")
+            }
+            return target.absolutePath
+        } catch (error: Exception) {
+            target.delete()
+            throw error
+        }
+    }
+
+    private fun deleteImportedSourceIfOwned(item: AudioItem) {
+        val uri = Uri.parse(item.uri)
+        if (uri.scheme != "file") return
+        val path = uri.path ?: return
+        val source = runCatching { File(path).canonicalFile }.getOrNull() ?: return
+        val ownedDirectory = runCatching {
+            File(applicationContext.filesDir, "incoming_m4a").canonicalFile
+        }.getOrNull() ?: return
+        if (source.parentFile == ownedDirectory && source.isFile) {
+            source.delete()
+        }
     }
 
     private fun storeProgress(

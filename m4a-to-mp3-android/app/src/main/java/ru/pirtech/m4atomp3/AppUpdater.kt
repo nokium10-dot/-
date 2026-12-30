@@ -5,7 +5,6 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.os.SystemClock
-import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -102,6 +101,8 @@ internal object AppUpdater {
             } else {
                 UpdateCheckResult.UpToDate(installed)
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             UpdateCheckResult.Failed(
                 error.message?.takeIf { it.isNotBlank() } ?: "Не удалось связаться с GitHub."
@@ -117,12 +118,14 @@ internal object AppUpdater {
         onProgress: (AppDownloadProgress) -> Unit
     ): File = withContext(Dispatchers.IO) {
         val destinationDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?: context.filesDir
+            ?: throw IOException("Внешнее хранилище недоступно для загрузки обновления.")
         if (!destinationDir.exists() && !destinationDir.mkdirs()) {
             throw IOException("Не удалось создать временную папку обновления.")
         }
         val destination = File(destinationDir, APK_NAME)
-        if (destination.exists()) destination.delete()
+        if (destination.exists() && !destination.delete()) {
+            throw IOException("Не удалось удалить предыдущий файл обновления.")
+        }
 
         val request = DownloadManager.Request(Uri.parse(release.apkUrl))
             .setTitle("Обновление конвертера")
@@ -135,61 +138,72 @@ internal object AppUpdater {
 
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val downloadId = manager.enqueue(request)
-
-        withTimeout(20 * 60 * 1000L) {
-            var previousBytes = 0L
-            var previousAt = SystemClock.elapsedRealtime()
-            var smoothedBytesPerSecond = 0.0
-            while (true) {
-                var state = -1
-                var reason = 0
-                var downloaded = 0L
-                var total = -1L
-                manager.query(DownloadManager.Query().setFilterById(downloadId))?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        state = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                        reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
-                        downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                        total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                    }
-                }
-                val percent = if (total > 0L) {
-                    ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                } else 0
-                val now = SystemClock.elapsedRealtime()
-                val elapsed = (now - previousAt).coerceAtLeast(1L)
-                val deltaBytes = (downloaded - previousBytes).coerceAtLeast(0L)
-                val instantSpeed = deltaBytes * 1000.0 / elapsed.toDouble()
-                smoothedBytesPerSecond = when {
-                    deltaBytes > 0L && smoothedBytesPerSecond <= 0.0 -> instantSpeed
-                    deltaBytes > 0L -> smoothedBytesPerSecond * 0.65 + instantSpeed * 0.35
-                    else -> smoothedBytesPerSecond * 0.80
-                }
-                previousBytes = downloaded
-                previousAt = now
-                val progress = AppDownloadProgress(
-                    percent = percent,
-                    downloadedBytes = downloaded,
-                    totalBytes = total,
-                    bytesPerSecond = smoothedBytesPerSecond.toLong().coerceAtLeast(0L)
-                )
-                withContext(Dispatchers.Main.immediate) { onProgress(progress) }
-
-                when (state) {
-                    DownloadManager.STATUS_SUCCESSFUL -> {
-                        if (!destination.isFile || destination.length() < 1_000_000L) {
-                            throw IOException("Загруженный APK не прошёл проверку размера.")
+        try {
+            withTimeout(20 * 60 * 1000L) {
+                var previousBytes = 0L
+                var previousAt = SystemClock.elapsedRealtime()
+                var smoothedBytesPerSecond = 0.0
+                while (true) {
+                    var found = false
+                    var state = -1
+                    var reason = 0
+                    var downloaded = 0L
+                    var total = -1L
+                    manager.query(DownloadManager.Query().setFilterById(downloadId))?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            found = true
+                            state = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                            reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                            downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                            total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                         }
-                        withContext(Dispatchers.Main.immediate) { onProgress(progress.copy(percent = 100)) }
-                        return@withTimeout destination
                     }
-                    DownloadManager.STATUS_FAILED -> {
-                        throw IOException("Ошибка загрузки APK (код " + reason + ").")
+                    if (!found) throw IOException("Android Download Manager потерял задачу загрузки.")
+
+                    val percent = if (total > 0L) {
+                        ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                    } else 0
+                    val now = SystemClock.elapsedRealtime()
+                    val elapsed = (now - previousAt).coerceAtLeast(1L)
+                    val deltaBytes = (downloaded - previousBytes).coerceAtLeast(0L)
+                    val instantSpeed = deltaBytes * 1000.0 / elapsed.toDouble()
+                    smoothedBytesPerSecond = when {
+                        deltaBytes > 0L && smoothedBytesPerSecond <= 0.0 -> instantSpeed
+                        deltaBytes > 0L -> smoothedBytesPerSecond * 0.65 + instantSpeed * 0.35
+                        else -> smoothedBytesPerSecond * 0.80
                     }
+                    previousBytes = downloaded
+                    previousAt = now
+                    val progress = AppDownloadProgress(
+                        percent = percent,
+                        downloadedBytes = downloaded,
+                        totalBytes = total,
+                        bytesPerSecond = smoothedBytesPerSecond.toLong().coerceAtLeast(0L)
+                    )
+                    withContext(Dispatchers.Main.immediate) { onProgress(progress) }
+
+                    when (state) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            if (!destination.isFile || destination.length() < 1_000_000L) {
+                                throw IOException("Загруженный APK не прошёл проверку размера.")
+                            }
+                            withContext(Dispatchers.Main.immediate) {
+                                onProgress(progress.copy(percent = 100))
+                            }
+                            return@withTimeout destination
+                        }
+                        DownloadManager.STATUS_FAILED -> {
+                            throw IOException("Ошибка загрузки APK (код " + reason + ").")
+                        }
+                    }
+                    delay(450L)
                 }
-                delay(450L)
+                throw IOException("Загрузка прервана.")
             }
-            throw IOException("Загрузка прервана.")
+        } catch (error: Throwable) {
+            runCatching { manager.remove(downloadId) }
+            runCatching { destination.delete() }
+            throw error
         }
     }
 

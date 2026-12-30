@@ -4,11 +4,7 @@ plugins {
 }
 android {
     namespace = "ru.pirtech.m4atomp3"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 1
-        }
-    }
+    compileSdk = 37
     defaultConfig {
         applicationId = "ru.pirtech.m4atomp3"
         minSdk = 24

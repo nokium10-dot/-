@@ -246,6 +246,8 @@ internal fun UpdateCard() {
                                         installAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                                             context.packageManager.canRequestPackageInstalls()
                                         status = "APK скачан и готов к установке."
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
                                     } catch (error: Exception) {
                                         status = error.message ?: "Не удалось скачать обновление."
                                     } finally {
