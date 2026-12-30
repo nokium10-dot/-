@@ -115,7 +115,7 @@ from pathlib import Path
 
 manifest = Path("m4a-to-mp3-android/app/src/main/AndroidManifest.xml")
 manifest_text = manifest.read_text()
-old_manifest = '        android:usesCleartextTraffic="false"\\n        android:extractNativeLibs="true">'
+old_manifest = '        android:usesCleartextTraffic="false"\n        android:extractNativeLibs="true">'
 new_manifest = '        android:usesCleartextTraffic="false">'
 if old_manifest in manifest_text:
     manifest_text = manifest_text.replace(old_manifest, new_manifest, 1)
