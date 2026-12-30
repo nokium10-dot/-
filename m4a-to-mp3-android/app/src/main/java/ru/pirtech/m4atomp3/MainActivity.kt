@@ -68,6 +68,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -179,6 +182,9 @@ private fun ConverterApp(
     var progressCurrent by remember { mutableStateOf("") }
     val workInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ConvertWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
     val running = workInfos.any { !it.state.isFinished }
+    val vkWorkInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(VKDownloadWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
+    val vkWorkInfo = vkWorkInfos.firstOrNull()
+    val glassBackdrop = rememberLayerBackdrop()
     val backgroundBlur by animateDpAsState(
         targetValue = if (showBitratePicker) 17.dp else 0.dp,
         animationSpec = spring(dampingRatio = .86f, stiffness = 260f),
@@ -187,23 +193,28 @@ private fun ConverterApp(
     BackHandler(enabled = showBitratePicker) { showBitratePicker = false }
 
     fun persist() = QueueStore.write(context, queue.toList())
-    fun addFiles(uris: List<Uri>) {
+    fun addFiles(uris: List<Uri>, requiredExtension: String = ".m4a", mediaLabel: String = "M4A") {
         var count = 0
         uris.forEach { uri ->
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val name = queryName(context, uri)
-            if (name.endsWith(".m4a", true) && queue.none { it.uri == uri.toString() }) {
+            if (name.endsWith(requiredExtension, true) && queue.none { it.uri == uri.toString() }) {
                 queue.add(AudioItem(UUID.randomUUID().toString(), uri.toString(), name, querySize(context, uri)))
                 count++
             }
         }
         persist()
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        Toast.makeText(context, if (count > 0) "Добавлено файлов: " + count else "Новых M4A не найдено", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            context,
+            if (count > 0) "Добавлено файлов: " + count else "Новых " + mediaLabel + " не найдено",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     // ACTION_OPEN_DOCUMENT via OpenMultipleDocuments opens the Android system DocumentsUI / Files picker (multi-select).
-    val filesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it) }
+    val filesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".m4a", "M4A") }
+    val mp4FilesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".mp4", "MP4") }
     val sourceFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -338,18 +349,20 @@ private fun ConverterApp(
     LaunchedEffect(externalIntent) {
         val incoming = externalIntent ?: return@LaunchedEffect
         try {
-            val uri = extractIncomingM4aUri(incoming)
+            val uri = extractIncomingMediaUri(incoming)
             if (uri == null) {
-                Toast.makeText(context, "Не удалось получить выбранный M4A-файл.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Не удалось получить выбранный медиафайл.", Toast.LENGTH_LONG).show()
             } else {
                 val displayName = withContext(Dispatchers.IO) { queryName(context, uri) }
-                if (!M4aFilePolicy.isM4aFileName(displayName) ||
-                    !M4aFilePolicy.acceptsMimeType(incoming.type)
-                ) {
-                    Toast.makeText(context, "Поддерживаются только файлы M4A (.m4a).", Toast.LENGTH_LONG).show()
+                val isM4a = M4aFilePolicy.isM4aFileName(displayName) &&
+                    M4aFilePolicy.acceptsMimeType(incoming.type)
+                val isMp4 = Mp4FilePolicy.isMp4FileName(displayName) &&
+                    Mp4FilePolicy.acceptsMimeType(incoming.type)
+                if (!isM4a && !isMp4) {
+                    Toast.makeText(context, "Поддерживаются только M4A и MP4.", Toast.LENGTH_LONG).show()
                 } else {
                     val importedFile = withContext(Dispatchers.IO) {
-                        copyIncomingM4a(context, uri, displayName)
+                        copyIncomingMedia(context, uri, displayName)
                     }
                     val importedItem = AudioItem(
                         UUID.randomUUID().toString(),
@@ -359,15 +372,15 @@ private fun ConverterApp(
                     )
                     queue.add(importedItem)
                     persist()
-                    tab = 0
+                    tab = if (isMp4) 1 else 0
                     enqueueConversion()
-                    Toast.makeText(context, "Перевожу в MP3: " + displayName, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Извлекаю аудио в MP3: " + displayName, Toast.LENGTH_LONG).show()
                 }
             }
         } catch (error: Exception) {
             Toast.makeText(
                 context,
-                error.message?.takeIf { it.isNotBlank() } ?: "Не удалось импортировать M4A-файл.",
+                error.message?.takeIf { it.isNotBlank() } ?: "Не удалось импортировать медиафайл.",
                 Toast.LENGTH_LONG
             ).show()
         } finally {
@@ -381,17 +394,9 @@ private fun ConverterApp(
         Scaffold(
             modifier = Modifier.fillMaxSize().blur(backgroundBlur),
             containerColor = Color.Transparent,
-            bottomBar = {
-                NavigationBar(containerColor = Color(0xEE171725), tonalElevation = 0.dp) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        NavigationAction("Главная", Icons.Default.Home, tab == 0, Violet, Modifier.weight(1f)) { tab = 0 }
-                        NavigationAction("Очередь", Icons.Default.LibraryMusic, tab == 1, Mint, Modifier.weight(1f)) { tab = 1 }
-                        NavigationAction("Настройки", Icons.Default.Tune, tab == 2, Pink, Modifier.weight(1f)) { tab = 2 }
-                    }
-                }
-            }
+            bottomBar = { Spacer(Modifier.height(88.dp)) }
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding()) {
+            Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding().layerBackdrop(glassBackdrop)) {
                 when (tab) {
                     0 -> HomeScreen(
                         queue, bitrate, running, outputName,
@@ -409,7 +414,29 @@ private fun ConverterApp(
                         },
                         onStop = { WorkManager.getInstance(context).cancelUniqueWork(ConvertWorker.UNIQUE_WORK) }
                     )
-                    1 -> QueueScreen(
+                    1 -> Mp4ToMp3Screen(
+                        mp4Count = queue.count { it.name.endsWith(".mp4", true) },
+                        pendingCount = queue.count { it.name.endsWith(".mp4", true) && it.status != "Готово" },
+                        running = running,
+                        onAdd = { mp4FilesPicker.launch(arrayOf("video/mp4")) },
+                        onConvert = { requestConversionStart() },
+                        onOpenQueue = { tab = 3 }
+                    )
+                    2 -> VKDownloadScreen(
+                        workInfo = vkWorkInfo,
+                        onStart = { url ->
+                            val request = OneTimeWorkRequestBuilder<VKDownloadWorker>()
+                                .setInputData(workDataOf(VKDownloadWorker.KEY_URL to url))
+                                .build()
+                            WorkManager.getInstance(context).enqueueUniqueWork(
+                                VKDownloadWorker.UNIQUE_WORK,
+                                ExistingWorkPolicy.KEEP,
+                                request
+                            )
+                        },
+                        onCancel = { WorkManager.getInstance(context).cancelUniqueWork(VKDownloadWorker.UNIQUE_WORK) }
+                    )
+                    3 -> QueueScreen(
                         queue, running,
                         onRemove = { item -> queue.removeAll { it.id == item.id }; persist() },
                         onClear = { showClear = true },
@@ -424,6 +451,16 @@ private fun ConverterApp(
                 }
             }
         }
+        LiquidGlassNavigationBar(
+            backdrop = glassBackdrop,
+            selectedIndex = tab,
+            onSelect = { tab = it },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 10.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 6.dp)
+        )
         BitratePickerOverlay(
             visible = showBitratePicker,
             selected = bitrate,
@@ -561,8 +598,8 @@ private fun HomeScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("AUDIO WORKSPACE  ·  EXPRESSIVE", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                    Text("M4A  →  MP3", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp)
-                    Text("Аудио-конвертер нового поколения", color = Muted, fontSize = 12.sp)
+                    Text("M4A / MP4  →  MP3", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp)
+                    Text("Извлечение и конвертация аудио", color = Muted, fontSize = 12.sp)
                 }
                 Box(Modifier.size(58.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF6754A8), Color(0xFF314B69)))), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(31.dp))
@@ -1004,7 +1041,7 @@ private fun QueueScreen(queue: List<AudioItem>, running: Boolean, onRemove: (Aud
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Default.AudioFile, null, tint = Violet, modifier = Modifier.size(54.dp))
                     Text("Очередь пока пуста", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("Добавь несколько M4A или целую папку", color = Muted, fontSize = 12.sp)
+                    Text("Добавь M4A-файлы или открой вкладку MP4", color = Muted, fontSize = 12.sp)
                     ExpressiveButton("Добавить файлы", Icons.Default.Add, Violet, Modifier.fillMaxWidth(.7f), onAdd)
                 }
             }
@@ -1109,7 +1146,7 @@ internal object QueueStore {
 }
 
 
-private fun extractIncomingM4aUri(intent: Intent): Uri? {
+private fun extractIncomingMediaUri(intent: Intent): Uri? {
     if (intent.action == Intent.ACTION_VIEW) return intent.data
     if (intent.action == Intent.ACTION_SEND) {
         val streamUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1123,7 +1160,7 @@ private fun extractIncomingM4aUri(intent: Intent): Uri? {
     return null
 }
 
-private fun copyIncomingM4a(context: android.content.Context, sourceUri: Uri, displayName: String): File {
+private fun copyIncomingMedia(context: android.content.Context, sourceUri: Uri, displayName: String): File {
     val directory = File(context.filesDir, "incoming_m4a")
     if (!directory.exists() && !directory.mkdirs()) error("Не удалось создать временную папку для M4A.")
     val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
