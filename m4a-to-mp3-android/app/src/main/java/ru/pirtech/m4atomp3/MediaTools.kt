@@ -151,6 +151,7 @@ internal fun VKDownloadScreen(
     val currentLine = workInfo?.progress?.getString("line").orEmpty()
     val error = workInfo?.outputData?.getString("error").orEmpty()
     val fileName = workInfo?.outputData?.getString("file_name").orEmpty()
+    val savedLocation = workInfo?.outputData?.getString("location").orEmpty()
     val animatedProgress by animateFloatAsState(
         targetValue = progress / 100f,
         animationSpec = spring(dampingRatio = 0.88f, stiffness = 90f),
@@ -268,6 +269,7 @@ internal fun VKDownloadScreen(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                        if (savedLocation.isNotBlank()) Text(savedLocation, color = MediaMuted, fontSize = 10.sp)
                     }
                     if (state == WorkInfo.State.FAILED) {
                         Text(error.ifBlank { "Проверь ссылку и доступность видео." }, color = Color(0xFFFFB5D2), fontSize = 11.sp)

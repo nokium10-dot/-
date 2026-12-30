@@ -3,10 +3,12 @@ package ru.pirtech.m4atomp3
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ContentValues
 import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
+import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -43,8 +45,9 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             return@withContext Result.failure(workDataOf("error" to (error.message ?: "Некорректная ссылка VK.")))
         }
 
-        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val outputDirectory = File(downloads, "VK Видео")
+        val temporaryRoot = applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: applicationContext.cacheDir
+        val outputDirectory = File(temporaryRoot, "vk_video_temp")
         if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
             return@withContext Result.failure(workDataOf("error" to "Не удалось создать Download/VK Видео."))
         }
@@ -108,8 +111,10 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             }
 
             setProgress(workDataOf("progress" to 100, "speed" to "", "eta" to ""))
-            updateNotification("Готово · " + output.name)
-            Result.success(workDataOf("file_name" to output.name, "file_path" to output.absolutePath))
+            val saved = publishToDownloads(output)
+            output.delete()
+            updateNotification("Готово · " + saved.first)
+            Result.success(workDataOf("file_name" to saved.first, "file_path" to saved.second, "location" to saved.third))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             YoutubeDL.getInstance().destroyProcessById(PROCESS_ID)
             throw cancelled
@@ -124,6 +129,84 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
     override fun onStopped() {
         runCatching { YoutubeDL.getInstance().destroyProcessById(PROCESS_ID) }
         super.onStopped()
+    }
+
+    private fun publishToDownloads(source: File): Triple<String, String, String> {
+        val base = source.name.substringBeforeLast('.', source.name)
+            .replace(Regex("""[\\/:*?"<>|]"""), "_")
+            .trim()
+            .ifBlank { "VK видео" }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = applicationContext.contentResolver
+            val relativePath = Environment.DIRECTORY_DOWNLOADS + "/VK Видео/"
+            var name = base + ".avi"
+            var suffix = 2
+
+            fun exists(candidate: String): Boolean {
+                val selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " +
+                    MediaStore.MediaColumns.RELATIVE_PATH + "=?"
+                return resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.MediaColumns._ID),
+                    selection,
+                    arrayOf(candidate, relativePath),
+                    null
+                )?.use { it.moveToFirst() } ?: false
+            }
+
+            while (exists(name)) {
+                name = base + " (" + suffix + ").avi"
+                suffix++
+            }
+
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/x-msvideo")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: error("Android не смог создать AVI в Download/VK Видео.")
+            try {
+                resolver.openOutputStream(uri, "w")?.use { target ->
+                    source.inputStream().use { input -> input.copyTo(target) }
+                } ?: error("Не удалось записать AVI в общую папку Download.")
+                val publish = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                resolver.update(uri, publish, null, null)
+                return Triple(name, uri.toString(), "Download/VK Видео")
+            } catch (error: Exception) {
+                resolver.delete(uri, null, null)
+                throw error
+            }
+        }
+
+        // Android 7–9: app-specific storage avoids requesting broad storage access.
+        val appDirectory = File(
+            applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: applicationContext.filesDir,
+            "VK Видео"
+        )
+        if (!appDirectory.exists() && !appDirectory.mkdirs()) {
+            error("Не удалось создать папку приложения для готового AVI.")
+        }
+        var name = base + ".avi"
+        var suffix = 2
+        while (File(appDirectory, name).exists()) {
+            name = base + " (" + suffix + ").avi"
+            suffix++
+        }
+        val destination = File(appDirectory, name)
+        source.inputStream().use { input ->
+            destination.outputStream().use { output -> input.copyTo(output) }
+        }
+        if (!destination.isFile || destination.length() == 0L) {
+            destination.delete()
+            error("AVI не удалось корректно сохранить в папку приложения.")
+        }
+        return Triple(name, destination.absolutePath, "Папка приложения · Download/VK Видео")
     }
 
     private fun createChannel() {
