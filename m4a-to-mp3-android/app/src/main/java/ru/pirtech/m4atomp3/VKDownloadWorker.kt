@@ -19,7 +19,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
-import java.util.regex.Pattern
 
 class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     companion object {
@@ -28,8 +27,8 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
         private const val CHANNEL_ID = "vk_video_downloader"
         private const val NOTIFICATION_ID = 4108
         private const val PROCESS_ID = "vk-video-avi-download"
-        private val SPEED_PATTERN = Pattern.compile("\\\\bat\\\\s+([0-9.]+\\\\s*[KMG]?i?B/s)", Pattern.CASE_INSENSITIVE)
-        private val ETA_PATTERN = Pattern.compile("\\\\bETA\\\\s+([0-9:]+)", Pattern.CASE_INSENSITIVE)
+        private val SPEED_PATTERN = Regex("""\\bat\\s+([0-9.]+\\s*[KMG]?i?B/s)""", RegexOption.IGNORE_CASE)
+        private val ETA_PATTERN = Regex("""\\bETA\\s+([0-9:]+)""", RegexOption.IGNORE_CASE)
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -73,11 +72,9 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
             val lastNotificationAt = AtomicLong(0L)
             val response = YoutubeDL.getInstance().execute(request, PROCESS_ID) { percent, etaSeconds, line ->
-                val matcher = SPEED_PATTERN.matcher(line)
-                val speed = if (matcher.find()) matcher.group(1).orEmpty() else ""
-                val etaMatcher = ETA_PATTERN.matcher(line)
-                val eta = if (etaMatcher.find()) etaMatcher.group(1).orEmpty()
-                    else if (etaSeconds > 0L) etaSeconds.toString() + " сек." else ""
+                val speed = SPEED_PATTERN.find(line)?.groupValues?.getOrNull(1).orEmpty()
+                val eta = ETA_PATTERN.find(line)?.groupValues?.getOrNull(1).orEmpty()
+                    .ifBlank { if (etaSeconds > 0L) etaSeconds.toString() + " сек." else "" }
                 val safePercent = percent.toInt().coerceIn(0, 100)
                 setProgressAsync(
                     workDataOf(

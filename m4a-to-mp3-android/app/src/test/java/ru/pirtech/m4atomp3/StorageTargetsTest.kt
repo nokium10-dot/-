@@ -29,6 +29,18 @@ class StorageTargetsTest {
     }
 
     @Test
+    fun acceptsMp4InputOnlyForVideoMp4Files() {
+        assertTrue(Mp4FilePolicy.isMp4FileName("clip.mp4"))
+        assertTrue(Mp4FilePolicy.isMp4FileName("CLIP.MP4"))
+        assertFalse(Mp4FilePolicy.isMp4FileName("clip.m4a"))
+        assertFalse(Mp4FilePolicy.isMp4FileName("clip.mp4.tmp"))
+        assertTrue(Mp4FilePolicy.acceptsMimeType("video/mp4"))
+        assertTrue(Mp4FilePolicy.acceptsMimeType("video/mp4; charset=binary"))
+        assertTrue(Mp4FilePolicy.acceptsMimeType(null))
+        assertFalse(Mp4FilePolicy.acceptsMimeType("audio/mp4"))
+    }
+
+    @Test
     fun encodesAndDecodesFilesystemFolderTarget() {
         val path = File("/storage/emulated/0/Download").absolutePath
         val encoded = OutputTarget.encodeFileSystem(path)

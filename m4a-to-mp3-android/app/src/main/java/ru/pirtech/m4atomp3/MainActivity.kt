@@ -403,11 +403,11 @@ private fun ConverterApp(
                         progressPercent, progressDone, progressTotal, progressEtaMs, progressParallelism, progressCurrent,
                         onAddFiles = { filesPicker.launch(arrayOf("audio/*")) },
                         onAddFolder = { sourceFolderPicker.launch(null) },
-                        onOpenQueue = { tab = 1 },
+                        onOpenQueue = { tab = 3 },
                         onChooseBitrate = { showBitratePicker = true },
                         onStart = {
                             if (queue.none { it.status == "В очереди" || it.status == "Ошибка" }) {
-                                Toast.makeText(context, "Сначала добавь M4A-файлы", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Сначала добавь M4A или MP4", Toast.LENGTH_SHORT).show()
                             } else {
                                 requestConversionStart()
                             }

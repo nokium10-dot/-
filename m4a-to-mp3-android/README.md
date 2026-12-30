@@ -56,3 +56,15 @@ Android 7.0 (API 24) и новее. Пакет FFmpegKit Maintained audio 8.1.9 
 - Unit tests cover M4A extension/MIME filtering and filesystem output-target encoding.
 
 Android restricts the system document-tree picker from granting the internal-storage root and Download on Android 11+, so the app requests MANAGE_EXTERNAL_STORAGE only when the user explicitly selects one of those two direct-save destinations. This is a special settings grant, not a normal runtime permission. The user can deny it and keep using the normal folder picker.
+
+
+## Android 1.4.0 — объединение медиа-инструментов
+- Добавлена вкладка VK: загрузка доступных видео из VK и VK Live с обработкой ссылок вида `vkvideo.ru/live-OWNER_ID_VIDEO_ID`.
+- Ссылки VK Live нормализуются в адрес соответствующей страницы видео перед передачей встроенному загрузчику.
+- Видеофайлы загружаются в `Download/VK Видео` в AVI с перекодированием видео в MPEG-4 Part 2 и аудио в MP3; это реальное перекодирование, а не переименование расширения.
+- Добавлена отдельная вкладка MP4 → MP3: извлекается первая доступная аудиодорожка; исходное видео не изменяется.
+- M4A → MP3 остаётся доступным в прежней вкладке, а MP4 и M4A используют общую очередь и прежний каталог результатов.
+- Нижняя панель обновлена до плавающего Liquid Glass на базе AndroidLiquidGlass / Backdrop от Kyant.
+- Встроенное OTA-скачивание показывает процент, текущую скорость в B/s, KB/s или MB/s и число загруженных байтов.
+- Сохранены `applicationId=ru.pirtech.m4atomp3`, versionCode обновляется отдельно, а релизная подпись должна совпадать с ранее сохранённым ключом GitHub Actions cache.
+- VK-загрузка рассчитана на видео, доступные аккаунту без обхода ограничений доступа; вход в VK и обход приватности не выполняются.

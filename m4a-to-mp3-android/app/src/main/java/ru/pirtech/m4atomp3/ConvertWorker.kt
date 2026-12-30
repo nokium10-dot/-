@@ -151,7 +151,8 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         treeUri: String?,
         onProgress: (Float) -> Unit
     ): String {
-        val input = File(applicationContext.cacheDir, "input_" + item.id + ".m4a")
+        val inputExtension = if (item.name.endsWith(".mp4", true)) "mp4" else "m4a"
+        val input = File(applicationContext.cacheDir, "input_" + item.id + "." + inputExtension)
         val output = File(applicationContext.cacheDir, "output_" + item.id + ".mp3")
         try {
             val inputUri = Uri.parse(item.uri)
