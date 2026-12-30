@@ -130,8 +130,11 @@ test -n "$APKSIGNER" && test -x "$APKSIGNER"
 unzip -t "$SOURCE_APK" >/dev/null
 APK_SIZE="$(stat -c '%s' "$SOURCE_APK")"
 test "$APK_SIZE" -gt 15000000
-unzip -Z1 "$SOURCE_APK" | grep -q '^lib/arm64-v8a/'
-unzip -Z1 "$SOURCE_APK" | grep -q '^lib/x86_64/'
+# Materialize the entry list first so grep's early exit cannot SIGPIPE unzip
+# while pipefail is enabled.
+unzip -Z1 "$SOURCE_APK" > "$TMP_DIR/apk-entries.txt"
+grep -q '^lib/arm64-v8a/' "$TMP_DIR/apk-entries.txt"
+grep -q '^lib/x86_64/' "$TMP_DIR/apk-entries.txt"
 
 APK_NAME="M4A-to-MP3-Android-v1.5.0-render.apk"
 cp "$SOURCE_APK" "$PUBLISH_DIR/$APK_NAME"
