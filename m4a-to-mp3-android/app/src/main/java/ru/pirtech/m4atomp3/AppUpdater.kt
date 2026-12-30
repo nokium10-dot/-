@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -20,6 +21,13 @@ internal data class AppRelease(
     val tag: String,
     val apkUrl: String,
     val notes: String
+)
+
+internal data class AppDownloadProgress(
+    val percent: Int,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val bytesPerSecond: Long
 )
 
 internal sealed interface UpdateCheckResult {
@@ -106,7 +114,7 @@ internal object AppUpdater {
     suspend fun download(
         context: Context,
         release: AppRelease,
-        onProgress: (Int) -> Unit
+        onProgress: (AppDownloadProgress) -> Unit
     ): File = withContext(Dispatchers.IO) {
         val destinationDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: context.filesDir
@@ -129,6 +137,9 @@ internal object AppUpdater {
         val downloadId = manager.enqueue(request)
 
         withTimeout(20 * 60 * 1000L) {
+            var previousBytes = 0L
+            var previousAt = SystemClock.elapsedRealtime()
+            var smoothedBytesPerSecond = 0.0
             while (true) {
                 var state = -1
                 var reason = 0
@@ -145,14 +156,31 @@ internal object AppUpdater {
                 val percent = if (total > 0L) {
                     ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
                 } else 0
-                withContext(Dispatchers.Main.immediate) { onProgress(percent) }
+                val now = SystemClock.elapsedRealtime()
+                val elapsed = (now - previousAt).coerceAtLeast(1L)
+                val deltaBytes = (downloaded - previousBytes).coerceAtLeast(0L)
+                val instantSpeed = deltaBytes * 1000.0 / elapsed.toDouble()
+                smoothedBytesPerSecond = when {
+                    deltaBytes > 0L && smoothedBytesPerSecond <= 0.0 -> instantSpeed
+                    deltaBytes > 0L -> smoothedBytesPerSecond * 0.65 + instantSpeed * 0.35
+                    else -> smoothedBytesPerSecond * 0.80
+                }
+                previousBytes = downloaded
+                previousAt = now
+                val progress = AppDownloadProgress(
+                    percent = percent,
+                    downloadedBytes = downloaded,
+                    totalBytes = total,
+                    bytesPerSecond = smoothedBytesPerSecond.toLong().coerceAtLeast(0L)
+                )
+                withContext(Dispatchers.Main.immediate) { onProgress(progress) }
 
                 when (state) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         if (!destination.isFile || destination.length() < 1_000_000L) {
                             throw IOException("Загруженный APK не прошёл проверку размера.")
                         }
-                        withContext(Dispatchers.Main.immediate) { onProgress(100) }
+                        withContext(Dispatchers.Main.immediate) { onProgress(progress.copy(percent = 100)) }
                         return@withTimeout destination
                     }
                     DownloadManager.STATUS_FAILED -> {

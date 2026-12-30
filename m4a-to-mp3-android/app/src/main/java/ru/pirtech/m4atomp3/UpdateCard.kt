@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,6 +52,9 @@ internal fun UpdateCard() {
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableIntStateOf(0) }
+    var downloadSpeed by remember { mutableLongStateOf(0L) }
+    var downloadedBytes by remember { mutableLongStateOf(0L) }
+    var totalBytes by remember { mutableLongStateOf(-1L) }
     var status by remember { mutableStateOf("Проверяй релизы GitHub прямо отсюда.") }
     var release by remember { mutableStateOf<AppRelease?>(null) }
     var installerUri by remember { mutableStateOf<Uri?>(null) }
@@ -119,6 +123,20 @@ internal fun UpdateCard() {
                     wavelength = 30.dp
                 )
                 Text("Загрузка APK: " + downloadProgress + "%", color = Color(0xFF8FE5D5), fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        formatDownloadSpeed(downloadSpeed),
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        formatDownloadSize(downloadedBytes) + if (totalBytes > 0L) " / " + formatDownloadSize(totalBytes) else " загружено",
+                        color = Color(0xFFAAA9BE),
+                        fontSize = 10.sp
+                    )
+                }
             }
 
             if (release != null && installerUri == null && !downloading) {
@@ -209,9 +227,17 @@ internal fun UpdateCard() {
                                 scope.launch {
                                     downloading = true
                                     downloadProgress = 0
+                                    downloadSpeed = 0L
+                                    downloadedBytes = 0L
+                                    totalBytes = -1L
                                     status = "Скачиваю версию " + selected.version + "…"
                                     try {
-                                        val file = AppUpdater.download(context, selected) { downloadProgress = it }
+                                        val file = AppUpdater.download(context, selected) { progress ->
+                                            downloadProgress = progress.percent
+                                            downloadSpeed = progress.bytesPerSecond
+                                            downloadedBytes = progress.downloadedBytes
+                                            totalBytes = progress.totalBytes
+                                        }
                                         installerUri = FileProvider.getUriForFile(
                                             context,
                                             context.packageName + ".fileprovider",
@@ -237,5 +263,25 @@ internal fun UpdateCard() {
                 }
             }
         }
+    }
+}
+
+ 
+private fun formatDownloadSpeed(bytesPerSecond: Long): String {
+    val value = bytesPerSecond.coerceAtLeast(0L).toDouble()
+    return when {
+        value >= 1024.0 * 1024.0 -> String.format(java.util.Locale.US, "%.2f MB/s", value / (1024.0 * 1024.0))
+        value >= 1024.0 -> String.format(java.util.Locale.US, "%.0f KB/s", value / 1024.0)
+        else -> String.format(java.util.Locale.US, "%.0f B/s", value)
+    }
+}
+
+private fun formatDownloadSize(bytes: Long): String {
+    if (bytes < 0L) return "—"
+    val value = bytes.toDouble()
+    return when {
+        value >= 1024.0 * 1024.0 -> String.format(java.util.Locale.US, "%.1f MB", value / (1024.0 * 1024.0))
+        value >= 1024.0 -> String.format(java.util.Locale.US, "%.0f KB", value / 1024.0)
+        else -> bytes.toString() + " B"
     }
 }

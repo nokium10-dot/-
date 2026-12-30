@@ -33,3 +33,15 @@ internal object M4aFilePolicy {
         return normalized in supportedMimeTypes
     }
 }
+
+
+internal object Mp4FilePolicy {
+    fun isMp4FileName(fileName: String?): Boolean =
+        !fileName.isNullOrBlank() && fileName.trim().endsWith(".mp4", ignoreCase = true)
+
+    fun acceptsMimeType(mimeType: String?): Boolean {
+        if (mimeType.isNullOrBlank()) return true
+        val normalized = mimeType.substringBefore(';').trim().lowercase(Locale.ROOT)
+        return normalized == "video/mp4" || normalized == "application/mp4"
+    }
+}

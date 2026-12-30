@@ -20,7 +20,8 @@
         android:roundIcon="@drawable/ic_app"
         android:supportsRtl="true"
         android:theme="@style/Theme.M4AToMP3"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        android:extractNativeLibs="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -45,6 +46,18 @@
                 <data android:mimeType="audio/mp4" />
                 <data android:mimeType="audio/x-m4a" />
                 <data android:mimeType="application/x-m4a" />
+            </intent-filter>
+            <intent-filter android:label="Извлечь аудио в MP3">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="video/mp4" />
+            </intent-filter>
+            <intent-filter android:label="Извлечь аудио в MP3">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/mp4" />
             </intent-filter>
         </activity>
         <provider
