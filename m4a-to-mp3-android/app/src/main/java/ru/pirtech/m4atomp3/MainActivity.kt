@@ -28,7 +28,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
@@ -51,7 +50,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -71,8 +69,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -193,12 +189,6 @@ private fun ConverterApp(
     val running = workInfos.any { !it.state.isFinished }
     val vkWorkInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(VKDownloadWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
     val vkWorkInfo = vkWorkInfos.lastOrNull()
-    val glassBackdrop = rememberLayerBackdrop()
-    val backgroundBlur by animateDpAsState(
-        targetValue = if (showBitratePicker) 17.dp else 0.dp,
-        animationSpec = spring(dampingRatio = .86f, stiffness = 260f),
-        label = "qualityBackdropBlur"
-    )
     BackHandler(enabled = showBitratePicker) { showBitratePicker = false }
 
     fun addFiles(uris: List<Uri>, requiredExtension: String = ".m4a", mediaLabel: String = "M4A") {
@@ -439,11 +429,11 @@ private fun ConverterApp(
         Box(Modifier.align(Alignment.TopEnd).offset(x = 100.dp, y = (-100).dp).size(300.dp).background(Brush.radialGradient(listOf(Violet.copy(alpha = .18f), Color.Transparent)), CircleShape))
         Box(Modifier.align(Alignment.BottomStart).offset(x = (-110).dp, y = 90.dp).size(260.dp).background(Brush.radialGradient(listOf(Mint.copy(alpha = .12f), Color.Transparent)), CircleShape))
         Scaffold(
-            modifier = Modifier.fillMaxSize().blur(backgroundBlur),
+            modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
             bottomBar = { Spacer(Modifier.height(88.dp)) }
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding().layerBackdrop(glassBackdrop)) {
+            Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding()) {
                 AnimatedContent(
                     targetState = tab,
                     modifier = Modifier.fillMaxSize(),
@@ -456,8 +446,7 @@ private fun ConverterApp(
                     when (section) {
                         0 -> Column(Modifier.fillMaxSize()) {
                             LiquidGlassModeTabs(
-                                backdrop = glassBackdrop,
-                                selectedIndex = toolTab,
+                                                    selectedIndex = toolTab,
                                 onSelect = { toolTab = it },
                                 blurDp = glassAppearance.blurDp,
                                 surfaceAlpha = glassAppearance.surfaceAlpha,
@@ -533,7 +522,6 @@ private fun ConverterApp(
                                 outputName = "Внутренняя память/Download/Конвертер м4а в мп3"
                                 QueueStore.setOutputUri(context, null)
                             },
-                            glassBackdrop = glassBackdrop,
                             glassAppearance = glassAppearance,
                             onGlassAppearanceChange = ::updateGlassAppearance
                         )
@@ -542,7 +530,6 @@ private fun ConverterApp(
             }
         }
         LiquidGlassNavigationBar(
-            backdrop = glassBackdrop,
             selectedIndex = tab,
             onSelect = { tab = it },
             blurDp = glassAppearance.blurDp,
@@ -1183,7 +1170,6 @@ private fun SettingsScreen(
     outputUri: String?,
     onOutput: () -> Unit,
     onResetOutput: () -> Unit,
-    glassBackdrop: com.kyant.backdrop.backdrops.LayerBackdrop,
     glassAppearance: GlassAppearance,
     onGlassAppearanceChange: (GlassAppearance) -> Unit
 ) {
@@ -1207,7 +1193,6 @@ private fun SettingsScreen(
         }
         Spacer(Modifier.height(15.dp))
         GlassAppearanceSettings(
-            backdrop = glassBackdrop,
             appearance = glassAppearance,
             onChange = onGlassAppearanceChange
         )
@@ -1217,7 +1202,7 @@ private fun SettingsScreen(
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("О приложении", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("Конвертер м4а в мп3 · 1.5.0", color = Violet, fontSize = 13.sp)
+                Text("Конвертер м4а в мп3 · 1.5.1", color = Violet, fontSize = 13.sp)
                 Text("Локальная пакетная конвертация M4A и MP4, загрузка VK в AVI, очередь задач и встроенное обновление приложения.", color = Muted, fontSize = 11.sp)
             }
         }

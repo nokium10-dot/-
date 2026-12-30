@@ -40,12 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
 
 internal data class GlassAppearance(
     val liquidMode: Boolean = true,
@@ -81,7 +75,6 @@ internal object GlassAppearanceStore {
 
 @Composable
 internal fun GlassAppearanceSettings(
-    backdrop: LayerBackdrop,
     appearance: GlassAppearance,
     onChange: (GlassAppearance) -> Unit
 ) {
@@ -96,20 +89,15 @@ internal fun GlassAppearanceSettings(
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         modifier = Modifier
             .fillMaxWidth()
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { RoundedCornerShape(28.dp) },
-                effects = {
-                    vibrancy()
-                    blur(previewBlur.dp.toPx())
-                    if (appearance.liquidMode && appearance.refractionEnabled) {
-                        lens((previewBlur * 0.8f).dp.toPx(), (previewBlur * 1.2f).dp.toPx(), chromaticAberration = true)
-                    }
-                },
-                highlight = { Highlight.Default.copy(alpha = appearance.highlightAlpha) },
-                onDrawSurface = {
-                    drawRect(Color(0xFF1D2031).copy(alpha = appearance.surfaceAlpha))
-                }
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = appearance.highlightAlpha * 0.10f),
+                        Color(0xFF1D2031).copy(alpha = appearance.surfaceAlpha),
+                        Color(0xFF242A3B).copy(alpha = appearance.surfaceAlpha * 0.88f)
+                    )
+                ),
+                RoundedCornerShape(28.dp)
             )
             .border(
                 1.dp,
@@ -164,18 +152,19 @@ internal fun GlassAppearanceSettings(
             Row(
                 Modifier.fillMaxWidth().height(64.dp)
                     .clip(RoundedCornerShape(19.dp))
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { RoundedCornerShape(19.dp) },
-                        effects = {
-                            vibrancy()
-                            blur((previewBlur * 0.72f).dp.toPx())
-                            if (appearance.liquidMode && appearance.refractionEnabled) {
-                                lens((previewBlur * 0.55f).dp.toPx(), (previewBlur * 0.9f).dp.toPx(), chromaticAberration = true)
-                            }
-                        },
-                        highlight = { Highlight.Default.copy(alpha = appearance.highlightAlpha) },
-                        onDrawSurface = { drawRect(Color.White.copy(alpha = 0.075f)) }
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.10f + appearance.highlightAlpha * 0.08f),
+                                Color(0xFFB8A7FF).copy(alpha = 0.10f + previewBlur / 280f),
+                                Color(0xFF8FE5D5).copy(alpha = 0.08f)
+                            )
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.18f), Color(0xFFB8A7FF).copy(alpha = 0.18f))),
+                        RoundedCornerShape(19.dp)
                     )
                     .padding(horizontal = 13.dp),
                 verticalAlignment = Alignment.CenterVertically
