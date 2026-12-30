@@ -40,6 +40,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         private const val NOTIFICATION_ID = 4107
         private const val PROGRESS_PREFS = "m4a_conversion_progress"
         private const val DOWNLOADS_FOLDER = "Конвертер м4а в мп3"
+        private val OUTPUT_SAVE_LOCK = Any()
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -202,7 +203,9 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             }
             if (!output.exists() || output.length() < 128) error("MP3 не был создан")
             onProgress(1f)
-            return saveOutput(output, item.name, treeUri)
+            return synchronized(OUTPUT_SAVE_LOCK) {
+                saveOutput(output, item.name, treeUri)
+            }
         } finally {
             input.delete()
             output.delete()
@@ -372,13 +375,17 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: error("Android не смог создать MP3 в общей папке Download")
         try {
-            resolver.openOutputStream(uri, "w")?.use { output ->
+            val copied = resolver.openOutputStream(uri, "w")?.use { output ->
                 source.inputStream().use { it.copyTo(output) }
             } ?: error("Не удалось записать MP3 в общую папку Download")
+            if (copied != source.length()) {
+                error("MP3 не удалось полностью записать в общую папку Download.")
+            }
             val publish = ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }
-            resolver.update(uri, publish, null, null)
+            val updated = resolver.update(uri, publish, null, null)
+            if (updated <= 0) error("Android не смог опубликовать MP3 в Download.")
             return uri.toString()
         } catch (error: Exception) {
             resolver.delete(uri, null, null)

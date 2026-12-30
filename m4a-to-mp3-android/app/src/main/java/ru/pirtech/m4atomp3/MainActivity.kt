@@ -469,6 +469,7 @@ private fun ConverterApp(
                         queue, running,
                         onRemove = { item ->
                             QueueStore.removeItem(context, item.id)
+                            deletePrivateImportedSource(context, item)
                             queue.removeAll { it.id == item.id }
                         },
                         onClear = { showClear = true },
@@ -512,6 +513,7 @@ private fun ConverterApp(
         confirmButton = {
             ExpressiveTextButton("Очистить", Pink) {
                 if (!running) {
+                    queue.toList().forEach { deletePrivateImportedSource(context, it) }
                     QueueStore.clear(context)
                     queue.clear()
                 }
@@ -1217,6 +1219,18 @@ private fun extractIncomingMediaUri(intent: Intent): Uri? {
         return streamUri ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
     }
     return null
+}
+
+private fun deletePrivateImportedSource(context: android.content.Context, item: AudioItem) {
+    val uri = Uri.parse(item.uri)
+    if (uri.scheme != "file") return
+    val source = runCatching { File(uri.path ?: return).canonicalFile }.getOrNull() ?: return
+    val ownedDirectory = runCatching {
+        File(context.filesDir, "incoming_m4a").canonicalFile
+    }.getOrNull() ?: return
+    if (source.parentFile == ownedDirectory && source.isFile) {
+        source.delete()
+    }
 }
 
 private fun copyIncomingMedia(context: android.content.Context, sourceUri: Uri, displayName: String): File {

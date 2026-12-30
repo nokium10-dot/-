@@ -120,7 +120,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val saved = try {
                 publishToDownloads(output)
             } finally {
-                output.delete()
+                cleanupNewFiles(outputDirectory, before)
             }
             updateNotification("Готово · " + saved.first)
             Result.success(workDataOf("file_name" to saved.first, "file_path" to saved.second, "location" to saved.third))
@@ -187,9 +187,12 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: error("Android не смог создать AVI в Download/VK Видео.")
             try {
-                resolver.openOutputStream(uri, "w")?.use { target ->
+                val copied = resolver.openOutputStream(uri, "w")?.use { target ->
                     source.inputStream().use { input -> input.copyTo(target) }
                 } ?: error("Не удалось записать AVI в общую папку Download.")
+                if (copied != source.length()) {
+                    error("AVI не удалось полностью записать в общую папку Download.")
+                }
                 val publish = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
