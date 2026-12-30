@@ -30,8 +30,8 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android API 37
-        run: sdkmanager "platforms;android-37"
+      - name: Install Android API 37.2
+        run: sdkmanager "platforms;android-37.2"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -53,6 +53,22 @@ jobs:
             keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
               -storepass android -alias androiddebugkey -keypass android \
               -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          fi
+
+      - name: Move VK unit test into the test source set
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="m4a-to-mp3-android/app/src/main/java/ru/pirtech/m4atomp3/VKLinkNormalizerTest.kt"
+          TARGET="m4a-to-mp3-android/app/src/test/java/ru/pirtech/m4atomp3/VKLinkNormalizerTest.kt"
+          if [[ -f "$SOURCE" ]]; then
+            mkdir -p "$(dirname "$TARGET")"
+            if [[ -f "$TARGET" ]]; then
+              cmp -s "$SOURCE" "$TARGET" || { echo "Conflicting VKLinkNormalizerTest files"; exit 1; }
+              rm "$SOURCE"
+            else
+              mv "$SOURCE" "$TARGET"
+            fi
           fi
 
       - name: Compile, lint and run unit tests
