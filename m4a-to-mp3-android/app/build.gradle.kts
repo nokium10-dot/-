@@ -14,8 +14,8 @@ android {
         minSdk = 24
         targetSdk = 36
         ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
-        versionCode = 6
-        versionName = "1.3.0"
+        versionCode = 7
+        versionName = "1.4.0"
         vectorDrawables { useSupportLibrary = true }
     }
     buildTypes {
@@ -61,7 +61,7 @@ dependencies {
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-audio:8.1.9")
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
-    implementation("io.github.kyant0:backdrop-android:2.0.2")
+    implementation("io.github.kyant0:backdrop:2.0.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }
