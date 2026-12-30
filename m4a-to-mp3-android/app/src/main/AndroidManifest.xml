@@ -20,8 +20,7 @@
         android:roundIcon="@drawable/ic_app"
         android:supportsRtl="true"
         android:theme="@style/Theme.M4AToMP3"
-        android:usesCleartextTraffic="false"
-        android:extractNativeLibs="true">
+        android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"

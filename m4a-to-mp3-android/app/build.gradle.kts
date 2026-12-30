@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "ru.pirtech.m4atomp3"
     compileSdk = 37
+    compileSdkMinor = 2
     defaultConfig {
         applicationId = "ru.pirtech.m4atomp3"
         minSdk = 24
@@ -31,7 +32,10 @@ android {
     buildFeatures { compose = true }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES}" }
-        jniLibs { pickFirsts += "**/libc++_shared.so" }
+        jniLibs {
+            useLegacyPackaging = true
+            pickFirsts += "**/libc++_shared.so"
+        }
     }
 }
 kotlin {

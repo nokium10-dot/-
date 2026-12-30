@@ -73,9 +73,13 @@ s = s.replace(old, new, 1)
 # AndroidX Compose BOM 2026.12.00 needs API 37.1+. Install platform 37.2
 # and explicitly select its minor API level so AGP does not fall back to 37.0.
 compile_sdk = "    compileSdk = 37\n"
+minor_sdk = "    compileSdkMinor = 2\n"
 if s.count(compile_sdk) != 1:
     raise SystemExit("Expected exactly one compileSdk = 37 declaration.")
-s = s.replace(compile_sdk, compile_sdk + "    compileSdkMinor = 2\n", 1)
+if s.count(minor_sdk) > 1:
+    raise SystemExit("Duplicate compileSdkMinor declarations found.")
+if minor_sdk not in s:
+    s = s.replace(compile_sdk, compile_sdk + minor_sdk, 1)
 p.write_text(s)
 PY
 
