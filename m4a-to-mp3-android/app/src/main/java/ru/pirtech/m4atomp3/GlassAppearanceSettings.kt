@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -258,6 +259,7 @@ private fun GlassModeChoice(
                 if (selected) Color.White.copy(alpha = 0.24f) else Color.Transparent,
                 RoundedCornerShape(15.dp)
             )
+            .clickable(onClick = onClick)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -268,8 +270,6 @@ private fun GlassModeChoice(
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
         )
     }
-    // Click target is attached separately so the selection highlight stays visually stable.
-        .clickable(onClick = onClick)
 }
 
 @Composable
