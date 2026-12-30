@@ -30,7 +30,7 @@ Android 7.0 (API 24) и новее. Пакет FFmpegKit Maintained audio 8.1.9 
 - https://github.com/ffmpegkit-maintained/ffmpeg/blob/main/docs/CORRESPONDING-SOURCE.md
 
 ## Сборка
-Проект находится в каталоге m4a-to-mp3-android. Используются JDK 17, Gradle 9.6.0 и Android Gradle Plugin 9.4.0 со встроенной поддержкой Kotlin; Compose Compiler plugin 2.4.10.
+Проект находится в каталоге m4a-to-mp3-android. Используются JDK 17, Gradle 9.6.0 и Android Gradle Plugin 9.4.0 со встроенной поддержкой Kotlin; Kotlin Gradle Plugin и Compose Compiler plugin 2.5.0.
 Команда: gradle :app:assembleDebug -p m4a-to-mp3-android.
 
 
