@@ -4,7 +4,7 @@ import java.net.URI
 import java.util.Locale
 
 internal object VKLinkNormalizer {
-        private val livePath = Regex("""^/live(-?\\d+_\\d+)(?:/.*)?$""", RegexOption.IGNORE_CASE)
+        private val livePath = Regex("""^/live(-?\d+_\d+)(?:/.*)?$""", RegexOption.IGNORE_CASE)
 
     fun normalize(input: String): String {
         val raw = input.trim()

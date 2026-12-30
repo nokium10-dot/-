@@ -27,8 +27,8 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
         private const val CHANNEL_ID = "vk_video_downloader"
         private const val NOTIFICATION_ID = 4108
         private const val PROCESS_ID = "vk-video-avi-download"
-        private val SPEED_PATTERN = Regex("""\\bat\\s+([0-9.]+\\s*[KMG]?i?B/s)""", RegexOption.IGNORE_CASE)
-        private val ETA_PATTERN = Regex("""\\bETA\\s+([0-9:]+)""", RegexOption.IGNORE_CASE)
+        private val SPEED_PATTERN = Regex("""\bat\s+([0-9.]+\s*[KMG]?i?B/s)""", RegexOption.IGNORE_CASE)
+        private val ETA_PATTERN = Regex("""\bETA\s+([0-9:]+)""", RegexOption.IGNORE_CASE)
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
