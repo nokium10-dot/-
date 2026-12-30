@@ -58,6 +58,13 @@ Android 7.0 (API 24) и новее. Пакет FFmpegKit Maintained audio 8.1.9 
 Android restricts the system document-tree picker from granting the internal-storage root and Download on Android 11+, so the app requests MANAGE_EXTERNAL_STORAGE only when the user explicitly selects one of those two direct-save destinations. This is a special settings grant, not a normal runtime permission. The user can deny it and keep using the normal folder picker.
 
 
+## Android 1.5.0 — навигация и Liquid Glass
+- Верхний анимированный переключатель объединяет режимы M4A, MP4 → MP3 и VK → AVI.
+- Нижняя плавающая панель разделена на три основных раздела: «Конвертер», «Очередь» и «Настройки».
+- Выбранная вкладка подсвечивается движущейся стеклянной капсулой с пружинной анимацией; переходы между инструментами и разделами сопровождаются плавным боковым сдвигом и затуханием.
+- В настройки добавлены режимы Acrylic Glass и Liquid Glass, а также регулировки размытия, непрозрачности, бликов и линзового преломления.
+- Параметры внешнего вида применяются в реальном времени и сохраняются между запусками приложения.
+
 ## Android 1.4.0 — объединение медиа-инструментов
 - Добавлена вкладка VK: загрузка доступных видео из VK и VK Live с обработкой ссылок вида `vkvideo.ru/live-OWNER_ID_VIDEO_ID`.
 - Ссылки VK Live нормализуются в адрес соответствующей страницы видео перед передачей встроенному загрузчику.
