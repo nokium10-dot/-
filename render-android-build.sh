@@ -109,6 +109,40 @@ elif not test_target.exists():
 print("Removed obsolete onStopped override and moved JUnit test into src/test.")
 PY
 
+echo "==> Applying Android native-library packaging fix"
+python3 - <<'PY'
+from pathlib import Path
+
+manifest = Path("m4a-to-mp3-android/app/src/main/AndroidManifest.xml")
+manifest_text = manifest.read_text()
+old_manifest = '        android:usesCleartextTraffic="false"\\n        android:extractNativeLibs="true">'
+new_manifest = '        android:usesCleartextTraffic="false">'
+if old_manifest in manifest_text:
+    manifest_text = manifest_text.replace(old_manifest, new_manifest, 1)
+elif 'android:extractNativeLibs="true"' in manifest_text:
+    raise SystemExit("Unexpected extractNativeLibs manifest layout; refusing a broad replacement.")
+manifest.write_text(manifest_text)
+
+gradle_file = Path("m4a-to-mp3-android/app/build.gradle.kts")
+gradle_text = gradle_file.read_text()
+old_jni = '        jniLibs { pickFirsts += "**/libc++_shared.so" }'
+new_jni = '''        jniLibs {
+            useLegacyPackaging = true
+            pickFirsts += "**/libc++_shared.so"
+        }'''
+if old_jni in gradle_text:
+    gradle_text = gradle_text.replace(old_jni, new_jni, 1)
+elif "useLegacyPackaging = true" not in gradle_text:
+    raise SystemExit("Expected jniLibs packaging block was not found.")
+gradle_file.write_text(gradle_text)
+
+if 'android:extractNativeLibs="true"' in manifest_text:
+    raise SystemExit("extractNativeLibs remained in AndroidManifest.xml.")
+if "useLegacyPackaging = true" not in gradle_text:
+    raise SystemExit("Legacy native-library packaging was not configured.")
+print("Moved extractNativeLibs from AndroidManifest.xml to jniLibs.useLegacyPackaging.")
+PY
+
 echo "==> Restoring persistent Render signing key"
 if [ -n "${ANDROID_DEBUG_KEYSTORE_B64:-}" ]; then
   printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
