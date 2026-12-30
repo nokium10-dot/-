@@ -10,8 +10,8 @@ android {
         minSdk = 24
         targetSdk = 36
         ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
-        versionCode = 7
-        versionName = "1.4.0"
+        versionCode = 8
+        versionName = "1.5.0"
         vectorDrawables { useSupportLibrary = true }
     }
     buildTypes {
