@@ -23,6 +23,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -165,6 +167,12 @@ private fun ConverterApp(
     val haptic = LocalHapticFeedback.current
     val queue = remember { mutableStateListOf<AudioItem>().apply { addAll(QueueStore.read(context)) } }
     var tab by remember { mutableIntStateOf(0) }
+    var toolTab by remember { mutableIntStateOf(0) }
+    var glassAppearance by remember { mutableStateOf(GlassAppearanceStore.load(context)) }
+    fun updateGlassAppearance(next: GlassAppearance) {
+        glassAppearance = next
+        GlassAppearanceStore.save(context, next)
+    }
     var bitrate by remember { mutableIntStateOf(QueueStore.bitrate(context)) }
     var outputUri by remember { mutableStateOf(QueueStore.outputUri(context)) }
     var outputName by remember { mutableStateOf("Внутренняя память/Download/Конвертер м4а в мп3") }
@@ -410,7 +418,8 @@ private fun ConverterApp(
                     if (QueueStore.addItem(context, importedItem)) {
                         queue.add(importedItem)
                     }
-                    tab = if (isMp4) 1 else 0
+                    tab = 0
+                    toolTab = if (isMp4) 1 else 0
                     enqueueConversion()
                     Toast.makeText(context, "Извлекаю аудио в MP3: " + displayName, Toast.LENGTH_LONG).show()
                 }
@@ -435,52 +444,100 @@ private fun ConverterApp(
             bottomBar = { Spacer(Modifier.height(88.dp)) }
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding().layerBackdrop(glassBackdrop)) {
-                when (tab) {
-                    0 -> HomeScreen(
-                        queue, bitrate, running, outputName,
-                        progressPercent, progressDone, progressTotal, progressEtaMs, progressParallelism, progressCurrent,
-                        onAddFiles = { filesPicker.launch(arrayOf("audio/*")) },
-                        onAddFolder = { sourceFolderPicker.launch(null) },
-                        onOpenQueue = { tab = 3 },
-                        onChooseBitrate = { showBitratePicker = true },
-                        onStart = {
-                            if (queue.none { it.status != "Готово" }) {
-                                Toast.makeText(context, "Сначала добавь M4A или MP4", Toast.LENGTH_SHORT).show()
-                            } else {
-                                requestConversionStart()
+                AnimatedContent(
+                    targetState = tab,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        (fadeIn(tween(190)) + slideInHorizontally(tween(280)) { it / 7 }) togetherWith
+                            (fadeOut(tween(150)) + slideOutHorizontally(tween(190)) { -it / 10 })
+                    },
+                    label = "mainSectionTransition"
+                ) { section ->
+                    when (section) {
+                        0 -> Column(Modifier.fillMaxSize()) {
+                            LiquidGlassModeTabs(
+                                backdrop = glassBackdrop,
+                                selectedIndex = toolTab,
+                                onSelect = { toolTab = it },
+                                blurDp = glassAppearance.blurDp,
+                                surfaceAlpha = glassAppearance.surfaceAlpha,
+                                highlightAlpha = glassAppearance.highlightAlpha,
+                                liquidMode = glassAppearance.liquidMode,
+                                refractionEnabled = glassAppearance.refractionEnabled,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                            )
+                            AnimatedContent(
+                                targetState = toolTab,
+                                modifier = Modifier.weight(1f),
+                                transitionSpec = {
+                                    if (targetState >= initialState) {
+                                        (fadeIn(tween(190)) + slideInHorizontally(tween(260)) { it / 8 }) togetherWith
+                                            (fadeOut(tween(140)) + slideOutHorizontally(tween(190)) { -it / 12 })
+                                    } else {
+                                        (fadeIn(tween(190)) + slideInHorizontally(tween(260)) { -it / 8 }) togetherWith
+                                            (fadeOut(tween(140)) + slideOutHorizontally(tween(190)) { it / 12 })
+                                    }
+                                },
+                                label = "converterModeTransition"
+                            ) { mode ->
+                                when (mode) {
+                                    0 -> HomeScreen(
+                                        queue, bitrate, running, outputName,
+                                        progressPercent, progressDone, progressTotal, progressEtaMs, progressParallelism, progressCurrent,
+                                        onAddFiles = { filesPicker.launch(arrayOf("audio/*")) },
+                                        onAddFolder = { sourceFolderPicker.launch(null) },
+                                        onOpenQueue = { tab = 1 },
+                                        onChooseBitrate = { showBitratePicker = true },
+                                        onStart = {
+                                            if (queue.none { it.status != "Готово" }) {
+                                                Toast.makeText(context, "Сначала добавь M4A или MP4", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                requestConversionStart()
+                                            }
+                                        },
+                                        onStop = { WorkManager.getInstance(context).cancelUniqueWork(ConvertWorker.UNIQUE_WORK) }
+                                    )
+                                    1 -> Mp4ToMp3Screen(
+                                        mp4Count = queue.count { it.name.endsWith(".mp4", true) },
+                                        pendingCount = queue.count { it.name.endsWith(".mp4", true) && it.status != "Готово" },
+                                        running = running,
+                                        onAdd = { mp4FilesPicker.launch(arrayOf("video/mp4")) },
+                                        onConvert = { requestConversionStart() },
+                                        onOpenQueue = { tab = 1 }
+                                    )
+                                    else -> VKDownloadScreen(
+                                        workInfo = vkWorkInfo,
+                                        onStart = { url -> requestVkDownload(url) },
+                                        onCancel = { WorkManager.getInstance(context).cancelUniqueWork(VKDownloadWorker.UNIQUE_WORK) }
+                                    )
+                                }
                             }
-                        },
-                        onStop = { WorkManager.getInstance(context).cancelUniqueWork(ConvertWorker.UNIQUE_WORK) }
-                    )
-                    1 -> Mp4ToMp3Screen(
-                        mp4Count = queue.count { it.name.endsWith(".mp4", true) },
-                        pendingCount = queue.count { it.name.endsWith(".mp4", true) && it.status != "Готово" },
-                        running = running,
-                        onAdd = { mp4FilesPicker.launch(arrayOf("video/mp4")) },
-                        onConvert = { requestConversionStart() },
-                        onOpenQueue = { tab = 3 }
-                    )
-                    2 -> VKDownloadScreen(
-                        workInfo = vkWorkInfo,
-                        onStart = { url -> requestVkDownload(url) },
-                        onCancel = { WorkManager.getInstance(context).cancelUniqueWork(VKDownloadWorker.UNIQUE_WORK) }
-                    )
-                    3 -> QueueScreen(
-                        queue, running,
-                        onRemove = { item ->
-                            QueueStore.removeItem(context, item.id)
-                            deletePrivateImportedSource(context, item)
-                            queue.removeAll { it.id == item.id }
-                        },
-                        onClear = { showClear = true },
-                        onStart = { requestConversionStart() },
-                        onAdd = { filesPicker.launch(arrayOf("audio/*")) }
-                    )
-                    else -> SettingsScreen(
-                        outputName, outputUri,
-                        onOutput = { showDestinationChooser = true },
-                        onResetOutput = { outputUri = null; outputName = "Внутренняя память/Download/Конвертер м4а в мп3"; QueueStore.setOutputUri(context, null) }
-                    )
+                        }
+                        1 -> QueueScreen(
+                            queue, running,
+                            onRemove = { item ->
+                                QueueStore.removeItem(context, item.id)
+                                deletePrivateImportedSource(context, item)
+                                queue.removeAll { it.id == item.id }
+                            },
+                            onClear = { showClear = true },
+                            onStart = { requestConversionStart() },
+                            onAdd = { filesPicker.launch(arrayOf("audio/*")) }
+                        )
+                        else -> SettingsScreen(
+                            outputName = outputName,
+                            outputUri = outputUri,
+                            onOutput = { showDestinationChooser = true },
+                            onResetOutput = {
+                                outputUri = null
+                                outputName = "Внутренняя память/Download/Конвертер м4а в мп3"
+                                QueueStore.setOutputUri(context, null)
+                            },
+                            glassBackdrop = glassBackdrop,
+                            glassAppearance = glassAppearance,
+                            onGlassAppearanceChange = ::updateGlassAppearance
+                        )
+                    }
                 }
             }
         }
@@ -488,9 +545,14 @@ private fun ConverterApp(
             backdrop = glassBackdrop,
             selectedIndex = tab,
             onSelect = { tab = it },
+            blurDp = glassAppearance.blurDp,
+            surfaceAlpha = glassAppearance.surfaceAlpha,
+            highlightAlpha = glassAppearance.highlightAlpha,
+            liquidMode = glassAppearance.liquidMode,
+            refractionEnabled = glassAppearance.refractionEnabled,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 14.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 6.dp)
         )
@@ -1116,10 +1178,18 @@ private fun QueueRow(item: AudioItem, canRemove: Boolean, onRemove: () -> Unit) 
 }
 
 @Composable
-private fun SettingsScreen(outputName: String, outputUri: String?, onOutput: () -> Unit, onResetOutput: () -> Unit) {
+private fun SettingsScreen(
+    outputName: String,
+    outputUri: String?,
+    onOutput: () -> Unit,
+    onResetOutput: () -> Unit,
+    glassBackdrop: com.kyant.backdrop.backdrops.LayerBackdrop,
+    glassAppearance: GlassAppearance,
+    onGlassAppearanceChange: (GlassAppearance) -> Unit
+) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("Настройки", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
-        Text("Папка для готовых файлов", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
+        Text("Папка, обновления и внешний вид приложения", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1135,16 +1205,23 @@ private fun SettingsScreen(outputName: String, outputUri: String?, onOutput: () 
                 Text("По умолчанию: общая папка Download/Конвертер м4а в мп3 во внутренней памяти телефона.", color = Muted, fontSize = 11.sp)
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(15.dp))
+        GlassAppearanceSettings(
+            backdrop = glassBackdrop,
+            appearance = glassAppearance,
+            onChange = onGlassAppearanceChange
+        )
+        Spacer(Modifier.height(15.dp))
         UpdateCard()
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(15.dp))
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("О приложении", color = Color.White, fontWeight = FontWeight.Bold)
                 Text("Конвертер м4а в мп3 · 1.4.0", color = Violet, fontSize = 13.sp)
-                Text("Локальная пакетная конвертация M4A, выбор папки с расширенным доступом и встроенное обновление приложения.", color = Muted, fontSize = 11.sp)
+                Text("Локальная пакетная конвертация M4A и MP4, загрузка VK в AVI, очередь задач и встроенное обновление приложения.", color = Muted, fontSize = 11.sp)
             }
         }
+        Spacer(Modifier.height(12.dp))
     }
 }
 
