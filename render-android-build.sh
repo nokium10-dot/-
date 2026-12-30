@@ -54,10 +54,11 @@ yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses >/tmp/android-sdk-licenses.lo
 set -o pipefail
 
 echo "==> Installing Android API 37"
-sdkmanager --sdk_root="$SDK_ROOT" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
-# Google publishes API 37 as android-37.0; AGP 9.4 resolves compileSdk=37 as android-37.
+sdkmanager --sdk_root="$SDK_ROOT" "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"
+# Compose BOM 2026.12.00 resolves AndroidX artifacts that require API 37.1+.
+# Keep compileSdk=37 in Gradle; expose the installed 37.2 platform under AGP's lookup name.
 mkdir -p "$SDK_ROOT/platforms"
-ln -sfn android-37.0 "$SDK_ROOT/platforms/android-37"
+ln -sfn android-37.2 "$SDK_ROOT/platforms/android-37"
 
 echo "==> Preparing a separate-install variant"
 python3 - <<'PY'
