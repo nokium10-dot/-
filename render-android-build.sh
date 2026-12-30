@@ -71,6 +71,36 @@ if old not in s:
 p.write_text(s.replace(old, new, 1))
 PY
 
+echo "==> Applying build-only source fixes"
+python3 - <<'PY'
+from pathlib import Path
+
+worker = Path("m4a-to-mp3-android/app/src/main/java/ru/pirtech/m4atomp3/VKDownloadWorker.kt")
+source = worker.read_text()
+override = """    override fun onStopped() {
+        runCatching { YoutubeDL.getInstance().destroyProcessById(PROCESS_ID) }
+        super.onStopped()
+    }
+
+"""
+if override not in source:
+    raise SystemExit("Expected obsolete CoroutineWorker.onStopped override was not found.")
+worker.write_text(source.replace(override, "", 1))
+
+test_source = Path("m4a-to-mp3-android/app/src/main/java/ru/pirtech/m4atomp3/VKLinkNormalizerTest.kt")
+test_target = Path("m4a-to-mp3-android/app/src/test/java/ru/pirtech/m4atomp3/VKLinkNormalizerTest.kt")
+if test_source.exists():
+    test_target.parent.mkdir(parents=True, exist_ok=True)
+    if test_target.exists() and test_target.read_text() != test_source.read_text():
+        raise SystemExit("Conflicting destination exists for VKLinkNormalizerTest.")
+    test_target.write_text(test_source.read_text())
+    test_source.unlink()
+elif not test_target.exists():
+    raise SystemExit("VKLinkNormalizerTest was not found in either source set.")
+
+print("Removed obsolete onStopped override and moved JUnit test into src/test.")
+PY
+
 echo "==> Restoring persistent Render signing key"
 if [ -n "${ANDROID_DEBUG_KEYSTORE_B64:-}" ]; then
   printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
@@ -82,7 +112,7 @@ fi
 
 echo "==> Compiling, linting and testing"
 cd "$PROJECT_DIR"
-gradle --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+gradle --no-daemon --console=plain --stacktrace :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
 
 SOURCE_APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
 test -s "$SOURCE_APK"
