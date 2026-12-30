@@ -121,6 +121,9 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                             }
                             deleteImportedSourceIfOwned(item)
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            QueueStore.updateItem(applicationContext, item.id) {
+                                if (it.status == "Конвертируется") it.copy(status = "В очереди", output = "") else it
+                            }
                             throw cancelled
                         } catch (error: Exception) {
                             val message = error.message?.take(180) ?: "Ошибка конвертации"

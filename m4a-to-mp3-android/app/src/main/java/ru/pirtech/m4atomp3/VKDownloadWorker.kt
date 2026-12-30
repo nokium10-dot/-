@@ -125,11 +125,11 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             updateNotification("Готово · " + saved.first)
             Result.success(workDataOf("file_name" to saved.first, "file_path" to saved.second, "location" to saved.third))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            YoutubeDL.getInstance().destroyProcessById(PROCESS_ID)
+            runCatching { YoutubeDL.getInstance().destroyProcessById(PROCESS_ID) }
             cleanupNewFiles(outputDirectory, before)
             throw cancelled
         } catch (error: Exception) {
-            YoutubeDL.getInstance().destroyProcessById(PROCESS_ID)
+            runCatching { YoutubeDL.getInstance().destroyProcessById(PROCESS_ID) }
             cleanupNewFiles(outputDirectory, before)
             val message = error.message?.take(500) ?: "Не удалось загрузить видео VK."
             updateNotification(message)

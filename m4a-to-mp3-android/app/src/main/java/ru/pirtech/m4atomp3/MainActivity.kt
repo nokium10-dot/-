@@ -444,7 +444,7 @@ private fun ConverterApp(
                         onOpenQueue = { tab = 3 },
                         onChooseBitrate = { showBitratePicker = true },
                         onStart = {
-                            if (queue.none { it.status == "В очереди" || it.status == "Ошибка" }) {
+                            if (queue.none { it.status != "Готово" }) {
                                 Toast.makeText(context, "Сначала добавь M4A или MP4", Toast.LENGTH_SHORT).show()
                             } else {
                                 requestConversionStart()
@@ -634,7 +634,7 @@ private fun HomeScreen(
     onChooseBitrate: () -> Unit, onStart: () -> Unit, onStop: () -> Unit
 ) {
     val done = queue.count { it.status == "Готово" }
-    val pending = queue.count { it.status == "В очереди" || it.status == "Ошибка" }
+    val pending = queue.count { it.status != "Готово" }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
