@@ -183,7 +183,7 @@ private fun ConverterApp(
     val workInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ConvertWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
     val running = workInfos.any { !it.state.isFinished }
     val vkWorkInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(VKDownloadWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
-    val vkWorkInfo = vkWorkInfos.firstOrNull()
+    val vkWorkInfo = vkWorkInfos.lastOrNull()
     val glassBackdrop = rememberLayerBackdrop()
     val backgroundBlur by animateDpAsState(
         targetValue = if (showBitratePicker) 17.dp else 0.dp,
