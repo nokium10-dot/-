@@ -156,19 +156,22 @@ private fun VideoToMp3Screen(
 @Composable
 internal fun VKDownloadScreen(
     workInfo: WorkInfo?,
-    onStart: (String) -> Unit,
+    onStart: (String, String) -> Unit,
     onCancel: () -> Unit
 ) {
     var url by rememberSaveable { mutableStateOf("") }
+    var selectedFormat by rememberSaveable { mutableStateOf("avi") }
     val state = workInfo?.state
     val isRunning = state != null && !state.isFinished
     val phase = workInfo?.progress?.getString("phase").orEmpty()
+    val selectedWorkFormat = workInfo?.progress?.getString("format").orEmpty().ifBlank { selectedFormat }
+    val formatLabel = if (selectedWorkFormat.equals("mp4", true)) "MP4" else "AVI"
     val progress = workInfo?.progress?.getInt("progress", 0)?.coerceIn(0, 100) ?: 0
     val downloadProgress = workInfo?.progress?.getInt("download_progress", if (phase == "convert" || phase == "publish") 100 else progress)?.coerceIn(0, 100) ?: 0
     val conversionProgress = workInfo?.progress?.getInt("conversion_progress", 0)?.coerceIn(0, 100) ?: 0
     val stageTitle = when (phase) {
         "convert" -> "Перекодирование в AVI"
-        "publish" -> "Сохранение AVI"
+        "publish" -> "Сохранение " + formatLabel
         else -> "Скачивание видео"
     }
     val speed = workInfo?.progress?.getString("speed").orEmpty()
@@ -189,8 +192,8 @@ internal fun VKDownloadScreen(
     ) {
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("VK VIDEO DOWNLOADER", color = MediaAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-            Text("VK → AVI", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Загрузка видео в AVI с объединением видео и аудио.", color = MediaMuted, fontSize = 12.sp)
+            Text("VK DOWNLOADER", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Скачивание видео в выбранном формате.", color = MediaMuted, fontSize = 12.sp)
         }
         Card(
             shape = RoundedCornerShape(28.dp),
@@ -219,18 +222,37 @@ internal fun VKDownloadScreen(
                     label = { Text("Вставь ссылку VK") },
                     placeholder = { Text("https://vkvideo.ru/live-…") }
                 )
+                Text("ФОРМАТ ФАЙЛА", color = MediaMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("mp4" to "MP4", "avi" to "AVI").forEach { (value, label) ->
+                        val selected = selectedFormat == value
+                        Button(
+                            onClick = { selectedFormat = value },
+                            enabled = !isRunning,
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (selected) MediaAccent else Color(0xFF343147),
+                                contentColor = if (selected) Color(0xFF10101B) else Color.White
+                            )
+                        ) {
+                            Text(label, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
                 Button(
-                    onClick = { onStart(url.trim()) },
+                    onClick = { onStart(url.trim(), selectedFormat) },
                     enabled = url.trim().isNotBlank() && !isRunning,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(19.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MediaAccent, contentColor = Color(0xFF10101B))
                 ) {
                     Icon(Icons.Default.Download, null, modifier = Modifier.size(20.dp))
-                    Text("  Скачать в AVI", fontWeight = FontWeight.Bold)
+                    Text("  Скачать в " + selectedFormat.uppercase(), fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    "Файл сохраняется в Download/VK Видео. Поддерживаются открытые видео, доступные без обхода ограничений.",
+                    if (selectedFormat == "avi") "AVI будет перекодирован в MPEG‑4 с MP3-аудио. Процесс перекодирования будет показан отдельно."
+                    else "MP4 сохраняется без повторного перекодирования, если доступный поток поддерживает контейнер MP4.",
                     color = MediaMuted,
                     fontSize = 10.sp
                 )
@@ -276,7 +298,7 @@ internal fun VKDownloadScreen(
                                 Text(downloadProgress.toString() + "% · ГОТОВО", color = MediaAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (phase == "publish") "СОХРАНЕНИЕ" else "ПЕРЕКОДИРОВАНИЕ AVI", color = MediaMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(if (phase == "publish") "СОХРАНЕНИЕ" else "ПЕРЕКОДИРОВАНИЕ " + formatLabel, color = MediaMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.weight(1f))
                                 Text((if (phase == "publish") 100 else conversionProgress).toString() + "%", color = MediaAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
