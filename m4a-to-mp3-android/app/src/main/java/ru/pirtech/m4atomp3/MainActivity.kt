@@ -459,18 +459,8 @@ private fun ConverterApp(
                 ) { section ->
                     when (section) {
                         0 -> Column(Modifier.fillMaxSize()) {
-                            LiquidGlassModeTabs(
-                                                    selectedIndex = toolTab,
-                                onSelect = { toolTab = it },
-                                blurDp = glassAppearance.blurDp,
-                                surfaceAlpha = glassAppearance.surfaceAlpha,
-                                highlightAlpha = glassAppearance.highlightAlpha,
-                                liquidMode = glassAppearance.liquidMode,
-                                refractionEnabled = glassAppearance.refractionEnabled,
-                                backdrop = screenBackdrop,
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
-                            )
-                            AnimatedContent(
+                            Spacer(Modifier.height(73.dp))
+AnimatedContent(
                                 targetState = toolTab,
                                 modifier = Modifier.weight(1f),
                                 transitionSpec = {
@@ -552,33 +542,49 @@ private fun ConverterApp(
                 }
             }
         }
-        LiquidGlassNavigationBar(
-            selectedIndex = tab,
-            onSelect = { tab = it },
+      }
+      if (tab == 0) {
+        LiquidGlassModeTabs(
+            selectedIndex = toolTab,
+            onSelect = { toolTab = it },
             blurDp = glassAppearance.blurDp,
             surfaceAlpha = glassAppearance.surfaceAlpha,
             highlightAlpha = glassAppearance.highlightAlpha,
             liquidMode = glassAppearance.liquidMode,
             refractionEnabled = glassAppearance.refractionEnabled,
-                                backdrop = screenBackdrop,
+            backdrop = screenBackdrop,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 14.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 6.dp)
-        )
-        BitratePickerOverlay(
-            visible = showBitratePicker,
-            selected = bitrate,
-            onDismiss = { showBitratePicker = false },
-            onSelect = { value ->
-                bitrate = value
-                QueueStore.setBitrate(context, value)
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                showBitratePicker = false
-            }
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 9.dp)
         )
       }
+      LiquidGlassNavigationBar(
+          selectedIndex = tab,
+          onSelect = { tab = it },
+          blurDp = glassAppearance.blurDp,
+          surfaceAlpha = glassAppearance.surfaceAlpha,
+          highlightAlpha = glassAppearance.highlightAlpha,
+          liquidMode = glassAppearance.liquidMode,
+          refractionEnabled = glassAppearance.refractionEnabled,
+          backdrop = screenBackdrop,
+          modifier = Modifier
+              .align(Alignment.BottomCenter)
+              .padding(horizontal = 14.dp)
+              .navigationBarsPadding()
+              .padding(bottom = 6.dp)
+      )
+      BitratePickerOverlay(
+          visible = showBitratePicker,
+          selected = bitrate,
+          onDismiss = { showBitratePicker = false },
+          onSelect = { value ->
+              bitrate = value
+              QueueStore.setBitrate(context, value)
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              showBitratePicker = false
+          }
+      )
       LiquidMagnifierOverlay(backdrop = screenBackdrop)
     }
     if (showClear) AlertDialog(
