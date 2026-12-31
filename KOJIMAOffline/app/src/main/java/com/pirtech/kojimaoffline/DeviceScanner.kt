@@ -8,6 +8,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
@@ -31,7 +33,7 @@ class DeviceScanner(private val context: Context) {
     }
 
     suspend fun scan(onProgress: (Int, Int) -> Unit): List<FoundDevice> = withContext(Dispatchers.IO) {
-        val route = WifiRouteFinder.find(context) ?: return@withContext emptyList()
+        val route = WifiRouteFinder.find(context) ?: throw IllegalStateException("Не удалось определить физическую Wi-Fi-сеть. Проверьте подключение к Wi-Fi.")
         val discovered = ConcurrentHashMap<String, FoundDevice>()
 
         // All broadcast, multicast and TCP probes are pinned to the physical Wi-Fi,
@@ -54,14 +56,12 @@ class DeviceScanner(private val context: Context) {
         val total = (broadcast.toLong() - networkInt.toLong() - 1L)
             .coerceAtLeast(0L).toInt() - 1
         val portsToCheck = listOf(
-            80, 81, 443, 554, 8554,
-            1883, 8883, 5683,
-            5000, 5001, 5002,
+            22, 23, 53, 80, 81, 443, 445, 554, 8554,
+            1883, 8883, 5000, 5001, 5002,
             6666, 6667, 6668, 7000,
-            8000, 8001, 8008,
-            8080, 8081, 8443, 8888,
-            9000, 9001, 9999, 10001,
-            34567, 37777
+            8000, 8001, 8008, 8080, 8081, 8082,
+            8443, 8888, 8899, 9000, 9001, 9100, 9999, 10001,
+            34567, 37777, 49152, 49153
         )
         val done = AtomicInteger(0)
         val semaphore = Semaphore(64)
@@ -85,39 +85,68 @@ class DeviceScanner(private val context: Context) {
                                 (address ushr 8) and 255,
                                 address and 255
                             ).joinToString(".")
+                            var hostResponded = false
                             val open = portsToCheck.filter { port ->
                                 try {
                                     route.newTcpSocket().use { socket ->
                                         socket.tcpNoDelay = true
                                         socket.connect(InetSocketAddress(host, port), 180)
+                                        hostResponded = true
                                         true
                                     }
+                                } catch (_: ConnectException) {
+                                    // TCP RST / connection refused is still proof that this LAN host responded.
+                                    hostResponded = true
+                                    false
                                 } catch (_: Exception) {
                                     false
                                 }
                             }
                             val n = done.incrementAndGet()
                             if (n % 2 == 0 || n >= total) onProgress(n, total.coerceAtLeast(1))
-                            if (open.isNotEmpty()) {
+                            if (open.isNotEmpty() || hostResponded) {
                                 val kind = when {
                                     554 in open || 8554 in open || 34567 in open || 37777 in open -> "Камера / видеоустройство"
                                     1883 in open || 8883 in open || 6666 in open || 6667 in open || 6668 in open -> "Умное IoT-устройство"
                                     8008 in open || 8000 in open || 8001 in open -> "ТВ / медиаприставка"
                                     80 in open || 81 in open || 443 in open || 8080 in open || 8081 in open -> "Веб-интерфейс устройства"
-                                    else -> "Сетевое устройство"
+                                    else -> "Устройство локальной сети"
                                 }
                                 val candidate = FoundDevice(
                                     host,
                                     "Устройство $host",
                                     kind,
                                     open,
-                                    "Открытые локальные TCP-порты"
+                                    if (open.isEmpty()) "Хост ответил на TCP-проверку; проверенные порты закрыты" else "Открытые локальные TCP-порты"
                                 )
                                 discovered.merge(host, candidate) { old, newer -> mergeDevices(old, newer) }
                             }
                         }
                     }
                 }.awaitAll()
+            }
+        }
+
+        // Include neighbors already learned by Android's ARP cache, even when
+        // they do not expose any of the TCP services probed above.
+        runCatching {
+            File("/proc/net/arp").useLines { lines ->
+                lines.drop(1).forEach { line ->
+                    val columns = line.trim().split(Regex("\\s+"))
+                    if (columns.size >= 4) {
+                        val ip = columns[0]
+                        val mac = columns[3].uppercase()
+                        if (route.contains(ip) && !route.isOwnAddress(ip) &&
+                            mac != "00:00:00:00:00:00" && mac.matches(Regex("[0-9A-F]{2}(:[0-9A-F]{2}){5}"))
+                        ) {
+                            val arpDevice = FoundDevice(
+                                ip, "Устройство $ip", "Устройство локальной сети", emptyList(),
+                                "Найдено в ARP-кэше Android · MAC $mac"
+                            )
+                            discovered.merge(ip, arpDevice) { old, newer -> mergeDevices(old, newer) }
+                        }
+                    }
+                }
             }
         }
 
