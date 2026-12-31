@@ -43,12 +43,11 @@ class LocalDiscovery(
                 .filter { route.contains(it.ip) && !route.isOwnAddress(it.ip) }
                 .forEach { device ->
                     found.merge(device.ip.ifBlank { device.name }, device) { old, newer ->
-                        val oldGeneric = old.kind.contains("IoT") || old.kind.contains("сетев")
-                        val newSpecific = !newer.kind.contains("IoT") && !newer.kind.contains("сетев")
+                        val useNew = newer.discoveryRank() > old.discoveryRank()
                         FoundDevice(
                             ip = old.ip,
-                            name = if (old.name.startsWith("Устройство ")) newer.name else old.name,
-                            kind = if (oldGeneric && newSpecific) newer.kind else old.kind,
+                            name = if (useNew) newer.name else old.name,
+                            kind = if (useNew) newer.kind else old.kind,
                             ports = (old.ports + newer.ports).distinct().sorted(),
                             detail = listOf(old.detail, newer.detail).filter { it.isNotBlank() }.distinct().joinToString(" · ")
                         )
@@ -110,10 +109,14 @@ class LocalDiscovery(
                             "Обнаружено через SSDP / UPnP" + if (location.isNotBlank()) " · $location" else ""
                         )
                         results.merge(ip, candidate) { old, newer ->
-                            FoundDevice(old.ip, if (old.name.startsWith("UPnP-устройство")) newer.name else old.name,
-                                if (old.kind.contains("сетев") && !newer.kind.contains("сетев")) newer.kind else old.kind,
+                            val useNew = newer.discoveryRank() > old.discoveryRank()
+                            FoundDevice(
+                                old.ip,
+                                if (useNew) newer.name else old.name,
+                                if (useNew) newer.kind else old.kind,
                                 (old.ports + newer.ports).distinct().sorted(),
-                                listOf(old.detail, newer.detail).distinct().joinToString(" · "))
+                                listOf(old.detail, newer.detail).distinct().joinToString(" · ")
+                            )
                         }
                     } catch (_: SocketTimeoutException) {
                         // Continue receiving other SSDP answers.
@@ -170,9 +173,14 @@ class LocalDiscovery(
                                     "Обнаружено через mDNS / Bonjour · ${serviceInfo.serviceType}"
                                 )
                                 output.merge(ip, candidate) { old, newer ->
-                                    FoundDevice(old.ip, old.name, if (old.kind.contains("сетев")) newer.kind else old.kind,
+                                    val useNew = newer.discoveryRank() > old.discoveryRank()
+                                    FoundDevice(
+                                        old.ip,
+                                        if (useNew) newer.name else old.name,
+                                        if (useNew) newer.kind else old.kind,
                                         (old.ports + newer.ports).distinct().sorted(),
-                                        listOf(old.detail, newer.detail).distinct().joinToString(" · "))
+                                        listOf(old.detail, newer.detail).distinct().joinToString(" · ")
+                                    )
                                 }
                             }
                         }
