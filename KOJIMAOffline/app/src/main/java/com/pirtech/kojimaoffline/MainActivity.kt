@@ -48,8 +48,12 @@ fun KojimaApp() {
     val filters = listOf("Все", "IoT", "Камеры", "ТВ", "Сеть")
     val shown = devices.filter {
         when (selected) {
-            "IoT" -> it.kind.contains("IoT")
-            "Камеры" -> it.kind.contains("Камера")
+            "IoT" -> it.kind.contains("IoT", true) || it.kind.contains("умная", true) ||
+                it.kind.contains("лампа", true) || it.kind.contains("свет", true) ||
+                it.kind.contains("розетка", true) || it.kind.contains("выключ", true) ||
+                it.kind.contains("реле", true) || it.kind.contains("датчик", true) ||
+                it.name.contains("Tuya", true) || it.name.contains("MiIO", true)
+            "Камеры" -> DeviceActionTools.isCamera(it)
             "ТВ" -> it.kind.contains("ТВ") || it.kind.contains("приставка")
             "Сеть" -> it.kind.contains("Сетев") || it.kind.contains("локальной сети") || it.kind.contains("Веб")
             else -> true
@@ -278,7 +282,9 @@ fun KojimaApp() {
                                                 }
                                             }) { Text("100%") }
                                         }
-                                        if (controlStatus.isNotBlank()) Text(controlStatus, color = Muted, fontSize = 11.sp)
+                                    }
+                                    if (controlStatus.isNotBlank()) {
+                                        Text(controlStatus, color = Muted, fontSize = 10.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
