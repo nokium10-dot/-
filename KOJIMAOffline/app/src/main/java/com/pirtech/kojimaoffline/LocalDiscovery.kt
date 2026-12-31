@@ -39,7 +39,8 @@ class LocalDiscovery(
             val onvif = async { runCatching { OnvifDiscovery(route).discover() }.getOrDefault(emptyList()) }
             val tuya = async { runCatching { TuyaLanDiscovery(context, route).discover() }.getOrDefault(emptyList()) }
             val yeelight = async { runCatching { YeelightDiscovery(route).discover() }.getOrDefault(emptyList()) }
-            (ssdp.await() + mdns.await() + onvif.await() + tuya.await() + yeelight.await())
+            val smartUdp = async { runCatching { SmartHomeUdpDiscovery(route).discover() }.getOrDefault(emptyList()) }
+            (ssdp.await() + mdns.await() + onvif.await() + tuya.await() + yeelight.await() + smartUdp.await())
                 .filter { route.contains(it.ip) && !route.isOwnAddress(it.ip) }
                 .forEach { device ->
                     found.merge(device.ip.ifBlank { device.name }, device) { old, newer ->
@@ -145,12 +146,22 @@ class LocalDiscovery(
             "_http._tcp.", "_https._tcp.", "_hap._tcp.",
             "_shelly._tcp.", "_tuya._tcp.", "_smartlife._tcp.",
             "_miio._tcp.", "_miot._tcp.", "_yeelight._tcp.",
-            "_googlecast._tcp.", "_airplay._tcp.", "_matter._tcp.",
+            "_wled._tcp.", "_esphomelib._tcp.", "_arduino._tcp.",
+            "_matter._tcp.", "_matterc._udp.",
+            "_googlecast._tcp.", "_airplay._tcp.",
+            "_ipp._tcp.", "_mqtt._tcp.", "_home-assistant._tcp.",
             "_services._dns-sd._udp."
         )
-        types.map { type ->
-            async { runCatching { discoverNsdType(type) }.getOrDefault(emptyList()) }
-        }.awaitAll().flatten()
+        val all = mutableListOf<FoundDevice>()
+        // Android limits the number of simultaneous NSD discovery sessions.
+        // Query in small waves instead of launching every service type at once.
+        for (group in types.chunked(3)) {
+            val wave = group.map { type ->
+                async { runCatching { discoverNsdType(type) }.getOrDefault(emptyList()) }
+            }.awaitAll().flatten()
+            all += wave
+        }
+        all.distinctBy { it.ip to it.name }
     }
 
     private suspend fun discoverNsdType(type: String): List<FoundDevice> {
@@ -197,8 +208,8 @@ class LocalDiscovery(
             catch (_: Exception) { close() }
             awaitClose { try { manager.stopServiceDiscovery(listener) } catch (_: Exception) {} }
         }
-        withTimeoutOrNull(3200) { flow.collect { _: Unit -> } }
-        kotlinx.coroutines.delay(200)
+        withTimeoutOrNull(1300) { flow.collect { _: Unit -> } }
+        kotlinx.coroutines.delay(180)
         return output.values.toList()
     }
 
@@ -206,13 +217,13 @@ class LocalDiscovery(
         KojimaProfiles.classify(value)?.let { return it }
         val s = value.lowercase()
         return when {
-            "light" in s || "bulb" in s || "lamp" in s || "hue" in s -> "Освещение / умная лампа"
+            "light" in s || "bulb" in s || "lamp" in s || "hue" in s || "wled" in s -> "Освещение / умная лампа"
             "plug" in s || "socket" in s || "outlet" in s -> "Умная розетка"
             "switch" in s || "relay" in s -> "Умный выключатель / реле"
-            "camera" in s || "onvif" in s -> "Камера"
-            "cast" in s || "airplay" in s || "tv" in s -> "ТВ / медиаприставка"
-            "shelly" in s -> "Умное IoT-устройство"
-            "hap" in s || "homekit" in s || "matter" in s || "tuya" in s || "smartlife" in s -> "Умное IoT-устройство"
+            "camera" in s || "onvif" in s || "hikvision" in s || "dahua" in s || "reolink" in s || "axis" in s -> "Камера / видеоустройство"
+            "cast" in s || "airplay" in s || "tv" in s || "sonos" in s -> "ТВ / медиаприставка"
+            "shelly" in s || "esphome" in s || "tasmota" in s || "arduino" in s -> "Умное IoT-устройство"
+            "hap" in s || "homekit" in s || "matter" in s || "tuya" in s || "smartlife" in s || "miio" in s -> "Умное IoT-устройство"
             else -> "Устройство локальной сети"
         }
     }
