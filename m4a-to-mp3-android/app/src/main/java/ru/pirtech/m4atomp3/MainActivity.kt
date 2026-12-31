@@ -560,7 +560,7 @@ private fun ConverterApp(
             highlightAlpha = glassAppearance.highlightAlpha,
             liquidMode = glassAppearance.liquidMode,
             refractionEnabled = glassAppearance.refractionEnabled,
-            backdrop = screenBackdrop,
+                                backdrop = screenBackdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 14.dp)
@@ -579,6 +579,7 @@ private fun ConverterApp(
             }
         )
       }
+      LiquidMagnifierOverlay(backdrop = screenBackdrop)
     }
     if (showClear) AlertDialog(
         onDismissRequest = { showClear = false },
