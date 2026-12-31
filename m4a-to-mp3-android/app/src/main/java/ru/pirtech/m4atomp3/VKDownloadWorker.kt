@@ -352,7 +352,9 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             ?.forEach { file -> runCatching { file.deleteRecursively() } }
     }
 
-    private fun publishToDownloads(source: File): Triple<String, String, String> {
+    private fun publishToDownloads(source: File, outputFormat: String): Triple<String, String, String> {
+        val extension = if (outputFormat == "mp4") "mp4" else "avi"
+        val mimeType = if (outputFormat == "mp4") "video/mp4" else "video/x-msvideo"
         val base = source.name.substringBeforeLast('.', source.name)
             .replace(Regex("""[\\/:*?"<>|]"""), "_")
             .trim()
@@ -362,7 +364,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = applicationContext.contentResolver
             val relativePath = Environment.DIRECTORY_DOWNLOADS + "/VK Видео/"
-            var name = base + ".avi"
+            var name = base + "." + extension
             var suffix = 2
 
             fun exists(candidate: String): Boolean {
@@ -378,30 +380,30 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             }
 
             while (exists(name)) {
-                name = base + " (" + suffix + ").avi"
+                name = base + " (" + suffix + ")." + extension
                 suffix++
             }
 
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "video/x-msvideo")
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: error("Android не смог создать AVI в Download/VK Видео.")
+                ?: error("Android не смог создать " + extension.uppercase() + " в Download/VK Видео.")
             try {
                 val copied = resolver.openOutputStream(uri, "w")?.use { target ->
                     source.inputStream().use { input -> input.copyTo(target) }
-                } ?: error("Не удалось записать AVI в общую папку Download.")
+                } ?: error("Не удалось записать файл в общую папку Download.")
                 if (copied != source.length()) {
-                    error("AVI не удалось полностью записать в общую папку Download.")
+                    error("Файл не удалось полностью записать в общую папку Download.")
                 }
                 val publish = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
                 val updated = resolver.update(uri, publish, null, null)
-                if (updated <= 0) error("Android не смог опубликовать AVI в Download.")
+                if (updated <= 0) error("Android не смог опубликовать файл в Download.")
                 return Triple(name, uri.toString(), "Download/VK Видео")
             } catch (error: Exception) {
                 resolver.delete(uri, null, null)
@@ -409,16 +411,16 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             }
         }
 
-        // Android 7–9: write to public Downloads after requesting WRITE_EXTERNAL_STORAGE.
+        @Suppress("DEPRECATION")
         val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         val publicDirectory = File(downloads, "VK Видео")
         if (!publicDirectory.exists() && !publicDirectory.mkdirs()) {
             error("Не удалось создать Download/VK Видео.")
         }
-        var name = base + ".avi"
+        var name = base + "." + extension
         var suffix = 2
         while (File(publicDirectory, name).exists()) {
-            name = base + " (" + suffix + ").avi"
+            name = base + " (" + suffix + ")." + extension
             suffix++
         }
         val destination = File(publicDirectory, name)
@@ -427,7 +429,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 destination.outputStream().use { output -> input.copyTo(output) }
             }
             if (!destination.isFile || copied != source.length() || destination.length() != source.length()) {
-                error("AVI не удалось полностью сохранить в Download/VK Видео.")
+                error("Видео не удалось полностью сохранить в Download/VK Видео.")
             }
             return Triple(name, destination.absolutePath, "Download/VK Видео")
         } catch (error: Exception) {
