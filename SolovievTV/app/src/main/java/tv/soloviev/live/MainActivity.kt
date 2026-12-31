@@ -37,7 +37,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
 
-private data class StreamItem(val title: String, val url: String, val live: Boolean)
+private data class StreamItem(
+    val title: String,
+    val url: String,
+    val live: Boolean,
+    val qualityUrls: Map<String, String> = emptyMap()
+)
 private data class RecordItem(val id: String, val title: String)
 
 class MainActivity : Activity() {
@@ -70,6 +75,11 @@ class MainActivity : Activity() {
     private var titleVisible = true
     private var currentTitle = "Прямой эфир"
     private var qualityHeight = 360
+    private var currentStream: StreamItem? = null
+    private var currentQualityUrl: String? = null
+    private val isCompactLayout: Boolean
+        get() = resources.configuration.smallestScreenWidthDp < 600 ||
+            (resources.displayMetrics.widthPixels / resources.displayMetrics.density) < 600f
     private val hideControlsTask = Runnable { hideControls() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,11 +95,14 @@ class MainActivity : Activity() {
             )
 
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        titleVisible = getPreferences(MODE_PRIVATE).getBoolean("title_visible", true)
         playerView = PlayerView(this).apply {
             useController = false
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShutterBackgroundColor(Color.BLACK)
             setKeepContentOnPlayerReset(true)
+            isClickable = true
+            setOnClickListener { if (controlsVisible) hideControls() else showControls() }
         }
         root.addView(playerView, FrameLayout.LayoutParams(-1, -1))
 
@@ -108,8 +121,10 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(10), dp(18), dp(10))
             background = rounded(Color.argb(150, 6, 8, 12), 10)
         }
+        topText.maxLines = 1
+        topText.maxWidth = dp(if (isCompactLayout) 300 else 760)
         val topParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-            setMargins(dp(22), dp(18), dp(22), 0)
+            setMargins(dp(if (isCompactLayout) 12 else 22), dp(if (isCompactLayout) 10 else 18), dp(12), 0)
         }
         root.addView(topText, topParams)
 
@@ -118,7 +133,7 @@ class MainActivity : Activity() {
             background = rounded(Color.argb(170, 165, 25, 34), 10)
         }
         val statusParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-            setMargins(dp(20), dp(18), dp(22), 0)
+            setMargins(dp(12), dp(if (isCompactLayout) 10 else 18), dp(if (isCompactLayout) 12 else 22), 0)
         }
         root.addView(statusText, statusParams)
 
@@ -128,7 +143,7 @@ class MainActivity : Activity() {
             visibility = View.VISIBLE
         }
         val bottomParams = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-            setMargins(dp(22), 0, dp(22), dp(20))
+            setMargins(dp(if (isCompactLayout) 12 else 22), 0, dp(12), dp(if (isCompactLayout) 12 else 20))
         }
         root.addView(bottomText, bottomParams)
 
@@ -140,7 +155,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         val controlsParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            setMargins(dp(22), 0, dp(22), dp(18))
+            setMargins(dp(if (isCompactLayout) 10 else 22), 0, dp(if (isCompactLayout) 10 else 22), dp(if (isCompactLayout) 10 else 18))
         }
         root.addView(controls, controlsParams)
 
@@ -151,8 +166,10 @@ class MainActivity : Activity() {
             visibility = View.GONE
             elevation = dp(18).toFloat()
         }
-        val panelParams = FrameLayout.LayoutParams(dp(380), -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-            setMargins(0, dp(24), dp(24), dp(24))
+        val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+        val panelWidthDp = minOf(380, screenWidthDp - if (isCompactLayout) 24 else 48).coerceAtLeast(240)
+        val panelParams = FrameLayout.LayoutParams(dp(panelWidthDp), -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            setMargins(0, dp(16), dp(if (isCompactLayout) 8 else 24), dp(16))
         }
         root.addView(sidePanel, panelParams)
 
@@ -246,6 +263,9 @@ class MainActivity : Activity() {
                 val streamUrl = obj.optString("url")
                 if (streamUrl.startsWith("http")) parsed.add(type to streamUrl)
             }
+            val qualityMap = if (live) emptyMap() else parsed
+                .filter { it.first in setOf("low", "medium", "high", "full_hd", "quad_hd") }
+                .associate { it.first to it.second }
             val priorities = if (live) {
                 listOf("live_hls", "live_playback_hls", "live_ondemand_hls", "live_dash", "live_playback_dash")
             } else {
@@ -253,7 +273,7 @@ class MainActivity : Activity() {
             }
             val selected = priorities.firstNotNullOfOrNull { key -> parsed.firstOrNull { it.first == key } }
                 ?: parsed.firstOrNull() ?: return null
-            return StreamItem(title, selected.second, live)
+            return StreamItem(title, selected.second, live, qualityMap)
         }
     }
 
@@ -262,7 +282,7 @@ class MainActivity : Activity() {
             .userAgent("Mozilla/5.0 (Linux; Android 13; TV) AppleWebKit/537.36 Chrome/120 Safari/537.36")
             .timeout(15000)
             .get()
-        val regex = Pattern.compile("/$channel/record/([0-9a-fA-F-]{36})")
+        val regex = Pattern.compile("/$channel/record/([^/?#]+)")
         val found = LinkedHashMap<String, RecordItem>()
         for (a in doc.select("a[href]")) {
             val href = a.attr("href")
@@ -274,7 +294,7 @@ class MainActivity : Activity() {
                 .ifBlank { "Запись трансляции" }
             found.putIfAbsent(id, RecordItem(id, title))
         }
-        return found.values.toList()
+        return found.values.take(24).toList()
     }
 
     private fun playStream(item: StreamItem) {
@@ -282,9 +302,13 @@ class MainActivity : Activity() {
         playerView.visibility = View.VISIBLE
         isLive = item.live
         currentTitle = item.title.ifBlank { if (item.live) "Прямой эфир" else "Запись трансляции" }
+        currentStream = item
+        currentQualityUrl = item.url
         updateTitles()
-        applyQuality(qualityHeight)
-        val media = MediaItem.fromUri(item.url)
+        applyQuality(qualityHeight, switchVod = false)
+        val initialUrl = if (item.live) item.url else qualityUrlFor(item, qualityHeight) ?: item.url
+        currentQualityUrl = initialUrl
+        val media = MediaItem.fromUri(initialUrl)
         player?.apply {
             setMediaItem(media)
             prepare()
@@ -303,21 +327,47 @@ class MainActivity : Activity() {
         webView.loadUrl(fallbackUrl)
     }
 
-    private fun applyQuality(height: Int) {
+    private fun qualityUrlFor(item: StreamItem, height: Int): String? {
+        val key = when (height) {
+            360 -> "low"
+            480 -> "medium"
+            720 -> "high"
+            1080 -> "full_hd"
+            2160 -> "quad_hd"
+            else -> "low"
+        }
+        return item.qualityUrls[key] ?: item.qualityUrls.values.firstOrNull()
+    }
+
+    private fun applyQuality(height: Int, switchVod: Boolean = true) {
         qualityHeight = height
         val width = when (height) {
             360 -> 640
             480 -> 854
             720 -> 1280
             1080 -> 1920
-            else -> 3840
+            2160 -> 3840
+            else -> Int.MAX_VALUE
         }
-        player?.let {
-            it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
-                .setMaxVideoSize(width, height)
-                .build()
+        player?.let { exo ->
+            val builder = exo.trackSelectionParameters.buildUpon()
+            if (height <= 0) builder.clearVideoSizeConstraints()
+            else builder.setMaxVideoSize(width, height)
+            exo.trackSelectionParameters = builder.build()
+
+            val item = currentStream
+            if (switchVod && item != null && !item.live) {
+                val nextUrl = qualityUrlFor(item, height) ?: item.url
+                if (nextUrl != currentQualityUrl) {
+                    currentQualityUrl = nextUrl
+                    exo.setMediaItem(MediaItem.fromUri(nextUrl))
+                    exo.prepare()
+                    exo.playWhenReady = true
+                }
+            }
         }
-        statusText.text = if (isLive) "●  ЭФИР  ·  ${height}p" else "ЗАПИСЬ  ·  ${height}p"
+        val qualityLabel = if (height <= 0) "АВТО" else "${height}p"
+        statusText.text = if (isLive) "●  ЭФИР  ·  $qualityLabel" else "ЗАПИСЬ  ·  $qualityLabel"
         showControls()
     }
 
@@ -349,19 +399,32 @@ class MainActivity : Activity() {
 
     private fun buildControls() {
         controls.removeAllViews()
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val playing = player?.isPlaying == true
-        row.addView(actionButton(if (playing) "Ⅱ  Пауза" else "▶  Продолжить") {
-            player?.let { if (it.isPlaying) it.pause() else it.play() }
-            showControls()
-        }, weightParams())
-        row.addView(actionButton("↶  10 сек") { seekRelative(-10_000) }, weightParams())
-        row.addView(actionButton("↷  10 сек") { seekRelative(10_000) }, weightParams())
-        row.addView(actionButton("К началу эфира") { goLive() }, weightParams())
-        row.addView(actionButton("Качество") { showQualityPanel() }, weightParams())
-        row.addView(actionButton("Записи") { showHistoryPanel() }, weightParams())
-        row.addView(actionButton("Настройки") { showSettingsPanel() }, weightParams())
-        controls.addView(row)
+        val actions: List<Pair<String, () -> Unit>> = listOf(
+            (if (playing) "Ⅱ  Пауза" else "▶  Продолжить") to { togglePlayback() },
+            "↶  10 сек" to { seekRelative(-10_000) },
+            "↷  10 сек" to { seekRelative(10_000) },
+            "К эфиру" to { goLive() },
+            "Качество" to { showQualityPanel() },
+            "Записи" to { showHistoryPanel() },
+            "Настройки" to { showSettingsPanel() }
+        )
+        val rows = if (isCompactLayout) actions.chunked(3) else listOf(actions)
+        rows.forEach { group ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            group.forEach { (label, action) ->
+                row.addView(
+                    actionButton(label, action),
+                    LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) }
+                )
+            }
+            controls.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(5)
+            })
+        }
         val seek = SeekBar(this).apply {
             max = 1000
             progress = 0
@@ -401,7 +464,7 @@ class MainActivity : Activity() {
             }
         }
         panelButton("Авто") {
-            applyQuality(2160)
+            applyQuality(0)
             closePanel()
             showControls()
         }
@@ -521,10 +584,6 @@ class MainActivity : Activity() {
                 v.background = rounded(if (focused) Color.rgb(174, 33, 42) else Color.rgb(34, 39, 49), 11)
             }
         }
-
-    private fun weightParams() = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-        marginEnd = dp(5)
-    }
 
     private fun text(value: String, size: Float, color: Int, bold: Boolean) =
         TextView(this).apply {
