@@ -95,7 +95,7 @@ internal fun LiquidGlassModeTabs(
     modifier: Modifier = Modifier
 ) {
     AnimatedGlassTabs(
-        labels = listOf("M4A", "MP4", "AVI", "VK → AVI"),
+        labels = listOf("M4A", "MP4", "AVI", "Скачивание"),
         icons = listOf(Icons.Default.AudioFile, Icons.Default.Movie, Icons.Default.VideoFile, Icons.Default.Link),
         accents = listOf(Color(0xFFB8A7FF), Color(0xFF8FE5D5), Color(0xFFFFB5D2), Color(0xFF8FE5D5)),
         selectedIndex = selectedIndex,
