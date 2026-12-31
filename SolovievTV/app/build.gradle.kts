@@ -14,13 +14,26 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        create("persistentRelease") {
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("persistentRelease")
+        }
         release {
+            signingConfig = signingConfigs.getByName("persistentRelease")
             isMinifyEnabled = false
         }
     }
