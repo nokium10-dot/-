@@ -11,6 +11,7 @@ import com.kyant.shapes.Capsule
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,6 +81,7 @@ internal fun LiquidGlassNavigationBar(
         cornerRadius = 27.dp,
         iconSize = 20.dp,
         labelSize = 9.sp,
+        holdToSelect = true,
         modifier = modifier
     )
 }
@@ -131,13 +135,29 @@ private fun AnimatedGlassTabs(
     cornerRadius: Dp,
     iconSize: Dp,
     labelSize: androidx.compose.ui.unit.TextUnit,
+    holdToSelect: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val latestOnSelect by rememberUpdatedState(onSelect)
     BoxWithConstraints(
         modifier
             .height(height)
             .fillMaxWidth()
             .clip(RoundedCornerShape(cornerRadius))
+            .pointerInput(holdToSelect, labels.size) {
+                if (holdToSelect) {
+                    fun tabAt(x: Float): Int =
+                        (x / size.width.coerceAtLeast(1).toFloat() * labels.size)
+                            .toInt().coerceIn(0, labels.lastIndex)
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { position -> latestOnSelect(tabAt(position.x)) },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            latestOnSelect(tabAt(change.position.x))
+                        }
+                    )
+                }
+            }
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { Capsule() },

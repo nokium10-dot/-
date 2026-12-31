@@ -92,11 +92,11 @@ jobs:
           test "$PACKAGE_ID" = "ru.pirtech.m4atomp3.debug" || { echo "Unexpected applicationId: $PACKAGE_ID"; exit 1; }
           echo "Verified applicationId: $PACKAGE_ID"
           mkdir -p output
-          cp "$SOURCE_APK" "output/M4A-to-MP3-Android-v1.6.2.apk"
+          cp "$SOURCE_APK" "output/M4A-to-MP3-Android-v1.6.3.apk"
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          apk = Path("output/M4A-to-MP3-Android-v1.6.2.apk")
+          apk = Path("output/M4A-to-MP3-Android-v1.6.3.apk")
           assert apk.stat().st_size > 15 * 1024 * 1024, f"APK unexpectedly small: {apk.stat().st_size}"
           with zipfile.ZipFile(apk) as z:
               bad = z.testzip()
@@ -108,14 +108,42 @@ jobs:
               assert any("/x86_64/" in n for n in native), "x86_64 FFmpeg native library missing"
           print(f"APK archive is valid: {apk.stat().st_size} bytes")
           PY
-          sha256sum "output/M4A-to-MP3-Android-v1.6.2.apk" | tee output/SHA256SUMS.txt
+          sha256sum "output/M4A-to-MP3-Android-v1.6.3.apk" | tee output/SHA256SUMS.txt
+
+      - name: Verify upgrade compatibility with Android 1.3.0 and 1.6.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_APK="output/M4A-to-MP3-Android-v1.6.3.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer | head -n 1)"
+          NEW_ID="$("$APKANALYZER" manifest application-id "$SOURCE_APK")"
+          NEW_CODE="$("$APKANALYZER" manifest version-code "$SOURCE_APK")"
+          NEW_CERT="$("$APKSIGNER" verify --print-certs "$SOURCE_APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1)"
+          test "$NEW_ID" = "ru.pirtech.m4atomp3.debug"
+          test "$NEW_CODE" = "13"
+          test -n "$NEW_CERT"
+          echo "New APK: id=$NEW_ID versionCode=$NEW_CODE certificate=$NEW_CERT"
+          for VERSION in 1.3.0 1.6.1; do
+            OLD_APK="/tmp/M4A-to-MP3-Android-v$VERSION.apk"
+            curl --fail --location --retry 3 --silent --show-error \
+              "https://github.com/nokium10-dot/-/releases/download/android-v$VERSION/M4A-to-MP3-Android-v$VERSION.apk" \
+              -o "$OLD_APK"
+            OLD_ID="$("$APKANALYZER" manifest application-id "$OLD_APK")"
+            OLD_CODE="$("$APKANALYZER" manifest version-code "$OLD_APK")"
+            OLD_CERT="$("$APKSIGNER" verify --print-certs "$OLD_APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1)"
+            test "$OLD_ID" = "$NEW_ID" || { echo "Package ID mismatch for $VERSION: $OLD_ID"; exit 1; }
+            test "$NEW_CODE" -gt "$OLD_CODE" || { echo "versionCode $NEW_CODE is not newer than $VERSION ($OLD_CODE)"; exit 1; }
+            test "$OLD_CERT" = "$NEW_CERT" || { echo "Signing certificate mismatch with Android $VERSION"; exit 1; }
+            echo "Upgrade compatibility verified: Android $VERSION (versionCode=$OLD_CODE)"
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: M4A-to-MP3-Android-APK-v1.6.2
+          name: M4A-to-MP3-Android-APK-v1.6.3
           path: |
-            output/M4A-to-MP3-Android-v1.6.2.apk
+            output/M4A-to-MP3-Android-v1.6.3.apk
             output/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
@@ -124,15 +152,15 @@ jobs:
         if: github.event_name == 'push' && github.ref != 'refs/heads/main' && startsWith(github.event.head_commit.message, '[android-release]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.6.2
-          name: Конвертер медиа — Android 1.6.2
+          tag_name: android-v1.6.3
+          name: Конвертер медиа — Android 1.6.3
           draft: false
           prerelease: false
           files: |
-            output/M4A-to-MP3-Android-v1.6.2.apk
+            output/M4A-to-MP3-Android-v1.6.3.apk
             output/SHA256SUMS.txt
           body: |
-            ## Конвертер медиа — Android 1.6.2
+            ## Конвертер медиа — Android 1.6.3
 
             Обновление существующего Android-конвертера. Зафиксирован точный applicationId `ru.pirtech.m4atomp3.debug`, соответствующий debug APK Android 1.3.0. Сохранён тот же GitHub Actions cache key для постоянного signing keystore. APK подписан тем же постоянным ключом из GitHub Actions cache (cache key не менялся), поэтому обновление предназначено для установки поверх предыдущей Android-версии.
 
@@ -140,7 +168,7 @@ jobs:
             - Перестроена навигация: верхний переключатель M4A / MP4 / VK и три нижних раздела «Конвертер», «Очередь», «Настройки».
             - Верхние и нижние вкладки получили общую плавно перемещающуюся стеклянную капсулу, упругую анимацию выбора и боковые переходы экранов.
             - Добавлены постоянные настройки Liquid Glass: Acrylic / Liquid, сила размытия, непрозрачность поверхности, интенсивность бликов и линзовое преломление; изменения применяются сразу и сохраняются.
-            - Обновлён Compose BOM до 2026.12.00 и Material 3 Expressive до стабильной версии 1.6.2.
+            - Обновлён Compose BOM до 2026.12.00 и Material 3 Expressive до стабильной версии 1.6.3.
             - Новая выразительная тема и motion scheme Material 3.
             - Волновой LinearWavyProgressIndicator для конвертации и загрузки обновлений; в карточке OTA видны процент, текущая скорость (B/s, KB/s, MB/s) и загруженный/общий объём.
             - Встроенная проверка новых Android-релизов GitHub по тегам android-v*, скачивание APK, скорость загрузки и запуск системного установщика Android.
@@ -159,6 +187,6 @@ jobs:
 
             Важно: при переходе с предыдущих APK, собранных временным ключом GitHub runner, может потребоваться один раз удалить старую версию и установить эту заново. Последующие обновления будут использовать сохранённую подпись.
 
-            Интерфейс: Material 3 Expressive с полноценной Liquid Glass-панелью на Backdrop 2.0.2: динамическое размытие, вибрация/прозрачность, блики, линзовое преломление, анимированный индикатор вкладок и перетаскиваемая увеличительная линза. Совместимость: Android 7.0 (API 24) и новее. В APK включены arm64-v8a и x86_64. На Android 11+ сохранение в корень/Download просит специальное разрешение «Доступ ко всем файлам»; для прочих папок доступ выдаётся через системный пикер.
+            Интерфейс: Material 3 Expressive с полноценной Liquid Glass-панелью на Backdrop 2.0.2: динамическое размытие, вибрация/прозрачность, блики, линзовое преломление, анимированный индикатор вкладок и плавающая нижняя Liquid Glass-панель с выбором раздела удержанием и перетаскиванием по вкладкам. Совместимость: Android 7.0 (API 24) и новее. В APK включены arm64-v8a и x86_64. На Android 11+ сохранение в корень/Download просит специальное разрешение «Доступ ко всем файлам»; для прочих папок доступ выдаётся через системный пикер.
 
             Аудиодвижок конвертера: FFmpegKit Maintained audio 8.1.9. Загрузка VK: yt-dlp Android 0.18.1 и FFmpeg.

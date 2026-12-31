@@ -570,9 +570,10 @@ AnimatedContent(
           backdrop = screenBackdrop,
           modifier = Modifier
               .align(Alignment.BottomCenter)
-              .padding(horizontal = 14.dp)
+              .widthIn(max = 350.dp)
+              .padding(horizontal = 10.dp)
               .navigationBarsPadding()
-              .padding(bottom = 6.dp)
+              .padding(bottom = 8.dp)
       )
       BitratePickerOverlay(
           visible = showBitratePicker,
@@ -585,7 +586,6 @@ AnimatedContent(
               showBitratePicker = false
           }
       )
-      LiquidMagnifierOverlay(backdrop = screenBackdrop)
     }
     if (showClear) AlertDialog(
         onDismissRequest = { showClear = false },
@@ -1234,7 +1234,7 @@ private fun SettingsScreen(
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("О приложении", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("Конвертер м4а в мп3 · 1.5.1", color = Violet, fontSize = 13.sp)
+                Text("Конвертер медиа · 1.6.3", color = Violet, fontSize = 13.sp)
                 Text("Локальная пакетная конвертация M4A и MP4, загрузка VK в AVI, очередь задач и встроенное обновление приложения.", color = Muted, fontSize = 11.sp)
             }
         }
