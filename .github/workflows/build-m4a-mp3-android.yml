@@ -46,6 +46,13 @@ jobs:
           path: ~/.android/debug.keystore
           key: m4a-to-mp3-android-signing-key-v1
 
+      - name: Restore original Android 1.3.0 signing key
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/legacy130.debug.keystore
+          key: m4a-to-mp3-android-legacy130-signing-key-v1
+          fail-on-cache-miss: true
+
       - name: Prepare signing key for future in-app updates
         shell: bash
         run: |
@@ -76,6 +83,45 @@ jobs:
       - name: Compile, lint and run unit tests
         working-directory: m4a-to-mp3-android
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+
+      - name: Sign APK with Android 1.3.0 to 1.6.1 certificate lineage
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="m4a-to-mp3-android/app/build/outputs/apk/debug/app-debug.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -s "$HOME/.android/legacy130.debug.keystore"
+          test -s "$HOME/.android/debug.keystore"
+          LINEAGE="$RUNNER_TEMP/m4a-android-signing-lineage.bin"
+          SIGNED_APK="$RUNNER_TEMP/M4A-to-MP3-Android-v1.6.3-lineage.apk"
+
+          # Keep the 1.3.0 certificate as the v1/v2 signer for older Android versions.
+          # Android 9+ receives the 1.6.1 certificate with the v3 proof-of-rotation.
+          "$APKSIGNER" rotate --out "$LINEAGE" \
+            --old-signer \
+              --ks "$HOME/.android/legacy130.debug.keystore" \
+              --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
+            --set-installed-data true --set-shared-uid true --set-permission true \
+            --set-rollback false --set-auth true \
+            --new-signer \
+              --ks "$HOME/.android/debug.keystore" \
+              --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android
+
+          "$APKSIGNER" sign \
+            --ks "$HOME/.android/legacy130.debug.keystore" \
+            --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
+            --next-signer \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
+            --lineage "$LINEAGE" \
+            --rotation-min-sdk-version 28 \
+            --out "$SIGNED_APK" "$APK"
+
+          test -s "$SIGNED_APK"
+          mv "$SIGNED_APK" "$APK"
+          "$APKSIGNER" verify --verbose --min-sdk-version 24 "$APK"
+          "$APKSIGNER" verify --verbose --min-sdk-version 28 "$APK"
+          "$APKSIGNER" lineage --in "$LINEAGE" --print-certs -v
 
       - name: Verify installable APK
         shell: bash
@@ -117,13 +163,18 @@ jobs:
           SOURCE_APK="output/M4A-to-MP3-Android-v1.6.3.apk"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer | head -n 1)"
+          LINEAGE="$RUNNER_TEMP/m4a-android-signing-lineage.bin"
           NEW_ID="$("$APKANALYZER" manifest application-id "$SOURCE_APK")"
           NEW_CODE="$("$APKANALYZER" manifest version-code "$SOURCE_APK")"
-          NEW_CERT="$("$APKSIGNER" verify --print-certs "$SOURCE_APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1)"
           test "$NEW_ID" = "ru.pirtech.m4atomp3.debug"
           test "$NEW_CODE" = "13"
-          test -n "$NEW_CERT"
-          echo "New APK: id=$NEW_ID versionCode=$NEW_CODE certificate=$NEW_CERT"
+
+          "$APKSIGNER" verify --verbose --min-sdk-version 24 "$SOURCE_APK"
+          "$APKSIGNER" verify --verbose --min-sdk-version 28 "$SOURCE_APK"
+          LINEAGE_REPORT="$("$APKSIGNER" lineage --in "$LINEAGE" --print-certs -v 2>&1)"
+          NORMALIZED_LINEAGE="$(printf '%s' "$LINEAGE_REPORT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          echo "$LINEAGE_REPORT"
+
           for VERSION in 1.3.0 1.6.1; do
             OLD_APK="/tmp/M4A-to-MP3-Android-v$VERSION.apk"
             curl --fail --location --retry 3 --silent --show-error \
@@ -132,11 +183,24 @@ jobs:
             OLD_ID="$("$APKANALYZER" manifest application-id "$OLD_APK")"
             OLD_CODE="$("$APKANALYZER" manifest version-code "$OLD_APK")"
             OLD_CERT="$("$APKSIGNER" verify --print-certs "$OLD_APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1)"
+            OLD_CERT_NORMALIZED="$(printf '%s' "$OLD_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
             test "$OLD_ID" = "$NEW_ID" || { echo "Package ID mismatch for $VERSION: $OLD_ID"; exit 1; }
             test "$NEW_CODE" -gt "$OLD_CODE" || { echo "versionCode $NEW_CODE is not newer than $VERSION ($OLD_CODE)"; exit 1; }
-            test "$OLD_CERT" = "$NEW_CERT" || { echo "Signing certificate mismatch with Android $VERSION"; exit 1; }
-            echo "Upgrade compatibility verified: Android $VERSION (versionCode=$OLD_CODE)"
+            test -n "$OLD_CERT_NORMALIZED" || { echo "Could not read signing certificate for $VERSION"; exit 1; }
+            grep -Fq "$OLD_CERT_NORMALIZED" <<< "$NORMALIZED_LINEAGE" || {
+              echo "Legacy certificate for $VERSION is not in the signing lineage"
+              exit 1
+            }
+            echo "Upgrade signing lineage verified: Android $VERSION (versionCode=$OLD_CODE)"
           done
+
+          NEW_CERT_161="$("$APKSIGNER" verify --print-certs /tmp/M4A-to-MP3-Android-v1.6.1.apk 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1)"
+          NEW_CERT_161_NORMALIZED="$(printf '%s' "$NEW_CERT_161" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          grep -Fq "$NEW_CERT_161_NORMALIZED" <<< "$NORMALIZED_LINEAGE" || {
+            echo "Android 1.6.1 signer is not in the signing lineage"
+            exit 1
+          }
+          echo "Upgrade compatibility signing lineage verified for both Android 1.3.0 and 1.6.1"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -162,7 +226,7 @@ jobs:
           body: |
             ## Конвертер медиа — Android 1.6.3
 
-            Обновление существующего Android-конвертера. Зафиксирован точный applicationId `ru.pirtech.m4atomp3.debug`, соответствующий debug APK Android 1.3.0. Сохранён тот же GitHub Actions cache key для постоянного signing keystore. APK подписан тем же постоянным ключом из GitHub Actions cache (cache key не менялся), поэтому обновление предназначено для установки поверх предыдущей Android-версии.
+            Обновление существующего Android-конвертера. Зафиксирован точный applicationId `ru.pirtech.m4atomp3.debug` и versionCode 13. Подпись APK содержит цепочку ротации сертификатов от ключа Android 1.3.0 к ключу Android 1.6.1: для Android 9+ используется схема APK Signature v3 с доказательством ротации, а для более старых Android сохранена подпись 1.3.0 в схемах v1/v2.
 
             Изменения:
             - Перестроена навигация: верхний переключатель M4A / MP4 / VK и три нижних раздела «Конвертер», «Очередь», «Настройки».
@@ -187,6 +251,6 @@ jobs:
 
             Важно: при переходе с предыдущих APK, собранных временным ключом GitHub runner, может потребоваться один раз удалить старую версию и установить эту заново. Последующие обновления будут использовать сохранённую подпись.
 
-            Интерфейс: Material 3 Expressive с полноценной Liquid Glass-панелью на Backdrop 2.0.2: динамическое размытие, вибрация/прозрачность, блики, линзовое преломление, анимированный индикатор вкладок и плавающая нижняя Liquid Glass-панель с выбором раздела удержанием и перетаскиванием по вкладкам. Совместимость: Android 7.0 (API 24) и новее. В APK включены arm64-v8a и x86_64. На Android 11+ сохранение в корень/Download просит специальное разрешение «Доступ ко всем файлам»; для прочих папок доступ выдаётся через системный пикер.
+            Интерфейс: Material 3 Expressive с полноценной Liquid Glass-панелью на Backdrop 2.0.2: динамическое размытие, вибрация/прозрачность, блики, линзовое преломление, анимированный индикатор вкладок и плавающая нижняя Liquid Glass-панель с выбором раздела удержанием и перетаскиванием по вкладкам. Цепочка обновления с сертификатами 1.3.0 и 1.6.1 проверяется на Android 9+ (API 28+) через APK Signature Scheme v3. Совместимость новых установок: Android 7.0 (API 24) и новее. В APK включены arm64-v8a и x86_64. На Android 11+ сохранение в корень/Download просит специальное разрешение «Доступ ко всем файлам»; для прочих папок доступ выдаётся через системный пикер.
 
             Аудиодвижок конвертера: FFmpegKit Maintained audio 8.1.9. Загрузка VK: yt-dlp Android 0.18.1 и FFmpeg.
