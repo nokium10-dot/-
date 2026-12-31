@@ -44,7 +44,7 @@ import kotlin.math.roundToInt
 internal fun LiquidMagnifierOverlay(backdrop: Backdrop) {
     BoxWithConstraints(Modifier.fillMaxSize().zIndex(5f)) {
         val density = LocalDensity.current
-        val handleSizePx = with(density) { 64.dp.toPx() }
+        val handleSizePx = with(density) { 140.dp.toPx() }
         val safeEdgePx = with(density) { 72.dp.toPx() }
         val containerWidthPx = with(density) { maxWidth.toPx() }
         val containerHeightPx = with(density) { maxHeight.toPx() }
@@ -62,7 +62,7 @@ internal fun LiquidMagnifierOverlay(backdrop: Backdrop) {
             label = "liquidMagnifierSize"
         )
         val lensSizePx = with(density) { lensSize.toPx() }
-        val childOffset = with(density) { ((64.dp.toPx() - lensSizePx) / 2f).roundToInt() }
+        val childOffset = with(density) { ((140.dp.toPx() - lensSizePx) / 2f).roundToInt() }
 
         Box(
             Modifier
@@ -72,7 +72,7 @@ internal fun LiquidMagnifierOverlay(backdrop: Backdrop) {
                         y = (center.y - handleSizePx / 2f).roundToInt()
                     )
                 }
-                .size(64.dp)
+                .size(140.dp)
                 .zIndex(1f)
                 .pointerInput(maxWidth, maxHeight) {
                     detectDragGesturesAfterLongPress(
@@ -118,7 +118,7 @@ internal fun LiquidMagnifierOverlay(backdrop: Backdrop) {
                             withTransform(
                                 {
                                     val zoom = if (expanded) 1.48f else 1.10f
-                                    scale(zoom, zoom, pivot = center)
+                                    scale(zoom, zoom, pivot = Offset(size.width / 2f, size.height / 2f))
                                 },
                                 drawBackdrop
                             )
