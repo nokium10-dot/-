@@ -494,7 +494,7 @@ private fun ConverterApp(
                                         onChooseBitrate = { showBitratePicker = true },
                                         onStart = {
                                             if (queue.none { it.status != "Готово" }) {
-                                                Toast.makeText(context, "Сначала добавь M4A или MP4", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, "Сначала добавь M4A, MP4 или AVI", Toast.LENGTH_SHORT).show()
                                             } else {
                                                 requestConversionStart()
                                             }
@@ -715,7 +715,7 @@ private fun HomeScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("AUDIO WORKSPACE  ·  EXPRESSIVE", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                    Text("M4A / MP4  →  MP3", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp)
+                    Text("M4A / MP4 / AVI  →  MP3", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp)
                     Text("Извлечение и конвертация аудио", color = Muted, fontSize = 12.sp)
                 }
                 Box(Modifier.size(58.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF6754A8), Color(0xFF314B69)))), contentAlignment = Alignment.Center) {
