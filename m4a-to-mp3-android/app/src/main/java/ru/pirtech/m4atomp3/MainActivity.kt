@@ -62,8 +62,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -437,9 +435,8 @@ private fun ConverterApp(
         }
     }
 
-    val screenBackdrop = rememberLayerBackdrop()
     Box(Modifier.fillMaxSize()) {
-      Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF171426), Color(0xFF101724), Color(0xFF1A1428)))).layerBackdrop(screenBackdrop)) {
+      Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF171426), Color(0xFF101724), Color(0xFF1A1428))))) {
         Box(Modifier.align(Alignment.TopEnd).offset(x = 100.dp, y = (-100).dp).size(300.dp).background(Brush.radialGradient(listOf(Violet.copy(alpha = .18f), Color.Transparent)), CircleShape))
         Box(Modifier.align(Alignment.BottomStart).offset(x = (-110).dp, y = 90.dp).size(260.dp).background(Brush.radialGradient(listOf(Mint.copy(alpha = .12f), Color.Transparent)), CircleShape))
         Scaffold(
@@ -467,7 +464,7 @@ private fun ConverterApp(
                                 highlightAlpha = glassAppearance.highlightAlpha,
                                 liquidMode = glassAppearance.liquidMode,
                                 refractionEnabled = glassAppearance.refractionEnabled,
-                                backdrop = screenBackdrop,
+
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
                             )
                             AnimatedContent(
@@ -560,7 +557,7 @@ private fun ConverterApp(
             highlightAlpha = glassAppearance.highlightAlpha,
             liquidMode = glassAppearance.liquidMode,
             refractionEnabled = glassAppearance.refractionEnabled,
-                                backdrop = screenBackdrop,
+
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 14.dp)
@@ -579,7 +576,6 @@ private fun ConverterApp(
             }
         )
       }
-      LiquidMagnifierOverlay(backdrop = screenBackdrop)
     }
     if (showClear) AlertDialog(
         onDismissRequest = { showClear = false },
