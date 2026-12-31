@@ -1,5 +1,13 @@
 package ru.pirtech.m4atomp3
 
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.shapes.Capsule
+
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -51,6 +59,7 @@ internal fun LiquidGlassNavigationBar(
     highlightAlpha: Float,
     liquidMode: Boolean,
     refractionEnabled: Boolean,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier
 ) {
     AnimatedGlassTabs(
@@ -64,6 +73,7 @@ internal fun LiquidGlassNavigationBar(
         highlightAlpha = highlightAlpha,
         liquidMode = liquidMode,
         refractionEnabled = refractionEnabled,
+        backdrop = backdrop,
         height = 68.dp,
         cornerRadius = 27.dp,
         iconSize = 20.dp,
@@ -81,12 +91,13 @@ internal fun LiquidGlassModeTabs(
     highlightAlpha: Float,
     liquidMode: Boolean,
     refractionEnabled: Boolean,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier
 ) {
     AnimatedGlassTabs(
-        labels = listOf("M4A", "MP4", "VK → AVI"),
-        icons = listOf(Icons.Default.AudioFile, Icons.Default.Movie, Icons.Default.Link),
-        accents = listOf(Color(0xFFB8A7FF), Color(0xFF8FE5D5), Color(0xFF8FE5D5)),
+        labels = listOf("M4A", "MP4", "AVI", "VK → AVI"),
+        icons = listOf(Icons.Default.AudioFile, Icons.Default.Movie, Icons.Default.VideoFile, Icons.Default.Link),
+        accents = listOf(Color(0xFFB8A7FF), Color(0xFF8FE5D5), Color(0xFFFFB5D2), Color(0xFF8FE5D5)),
         selectedIndex = selectedIndex,
         onSelect = onSelect,
         blurDp = blurDp,
@@ -94,6 +105,7 @@ internal fun LiquidGlassModeTabs(
         highlightAlpha = highlightAlpha,
         liquidMode = liquidMode,
         refractionEnabled = refractionEnabled,
+        backdrop = backdrop,
         height = 55.dp,
         cornerRadius = 23.dp,
         iconSize = 17.dp,
@@ -114,6 +126,7 @@ private fun AnimatedGlassTabs(
     highlightAlpha: Float,
     liquidMode: Boolean,
     refractionEnabled: Boolean,
+    backdrop: Backdrop,
     height: Dp,
     cornerRadius: Dp,
     iconSize: Dp,
@@ -125,14 +138,28 @@ private fun AnimatedGlassTabs(
             .height(height)
             .fillMaxWidth()
             .clip(RoundedCornerShape(cornerRadius))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = (highlightAlpha * 0.18f + blurDp / 300f).coerceIn(0f, 0.28f)),
-                        (if (liquidMode) Color(0xFF292640) else Color(0xFF242A38)).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f)),
-                        Color(0xFF182B38).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f))
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { Capsule() },
+                effects = {
+                    vibrancy()
+                    blur(blurDp.dp.toPx())
+                    if (refractionEnabled && liquidMode) {
+                        lens(18.dp.toPx(), 22.dp.toPx(), depthEffect = true, chromaticAberration = true)
+                    }
+                },
+                highlight = { Highlight.Default.copy(alpha = highlightAlpha.coerceIn(0f, 1f)) },
+                onDrawSurface = {
+                    drawRect(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = (highlightAlpha * 0.16f + blurDp / 350f).coerceIn(0f, 0.28f)),
+                                (if (liquidMode) Color(0xFF292640) else Color(0xFF242A38)).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f)),
+                                Color(0xFF182B38).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f))
+                            )
+                        )
                     )
-                )
+                }
             )
             .border(
                 1.dp,
@@ -143,7 +170,7 @@ private fun AnimatedGlassTabs(
                         Color(0xFF8FE5D5).copy(alpha = 0.15f)
                     )
                 ),
-                RoundedCornerShape(cornerRadius)
+                Capsule()
             )
             .padding(4.dp)
     ) {
