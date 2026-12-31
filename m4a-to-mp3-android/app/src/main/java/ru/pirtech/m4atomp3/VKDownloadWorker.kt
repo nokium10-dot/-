@@ -29,7 +29,6 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    @Volatile private var activeFfmpeg: Process? = null
     companion object {
         const val UNIQUE_WORK = "vk_video_avi_download"
         const val KEY_URL = "vk_url"
@@ -169,8 +168,6 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             updateNotification("Готово · " + saved.first)
             Result.success(workDataOf("file_name" to saved.first, "file_path" to saved.second, "location" to saved.third))
         } catch (cancelled: CancellationException) {
-            activeFfmpeg?.destroy()
-            activeFfmpeg = null
             runCatching { YoutubeDL.getInstance().destroyProcessById(PROCESS_ID) }
             cleanupNewFiles(outputDirectory, before)
             throw cancelled
@@ -181,13 +178,6 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             updateNotification(message)
             Result.failure(workDataOf("error" to message))
         }
-    }
-
-    override fun onStopped() {
-        activeFfmpeg?.destroy()
-        activeFfmpeg = null
-        runCatching { YoutubeDL.getInstance().destroyProcessById(PROCESS_ID) }
-        super.onStopped()
     }
 
     private fun ffmpegEnvironment(): MutableMap<String, String> {
@@ -255,7 +245,6 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val builder = ProcessBuilder(command).redirectErrorStream(true)
         builder.environment().putAll(ffmpegEnvironment())
         val process = builder.start()
-        activeFfmpeg = process
         var latestPercent = 0
         var speed = ""
         var lastPublishAt = 0L
@@ -342,7 +331,6 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             process.destroy()
             throw error
         } finally {
-            if (activeFfmpeg === process) activeFfmpeg = null
         }
     }
 
