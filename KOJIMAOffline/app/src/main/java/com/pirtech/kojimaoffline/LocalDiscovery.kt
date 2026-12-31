@@ -34,7 +34,8 @@ class LocalDiscovery(private val context: Context) {
             val mdns = async { discoverMdns() }
             val onvif = async { OnvifDiscovery().discover() }
             val tuya = async { TuyaLanDiscovery().discover() }
-            (ssdp.await() + mdns.await() + onvif.await() + tuya.await()).forEach { device ->
+            val yeelight = async { YeelightDiscovery().discover() }
+            (ssdp.await() + mdns.await() + onvif.await() + tuya.await() + yeelight.await()).forEach { device ->
                 val key = device.ip.ifBlank { device.name }
                 found[key] = device
             }
@@ -48,11 +49,11 @@ class LocalDiscovery(private val context: Context) {
 
     private suspend fun discoverSsdp(): List<FoundDevice> = withContext(Dispatchers.IO) {
         val message = (
-            "M-SEARCH * HTTP/1.1\\r\\n" +
-            "HOST: 239.255.255.250:1900\\r\\n" +
-            "MAN: \"ssdp:discover\"\\r\\n" +
-            "MX: 2\\r\\n" +
-            "ST: ssdp:all\\r\\n\\r\\n"
+            "M-SEARCH * HTTP/1.1\r\n" +
+            "HOST: 239.255.255.250:1900\r\n" +
+            "MAN: \"ssdp:discover\"\r\n" +
+            "MX: 2\r\n" +
+            "ST: ssdp:all\r\n\r\n"
         ).toByteArray(Charsets.US_ASCII)
         val results = linkedMapOf<String, FoundDevice>()
         try {
@@ -90,7 +91,7 @@ class LocalDiscovery(private val context: Context) {
     }
 
     private suspend fun discoverMdns(): List<FoundDevice> = coroutineScope {
-        val types = listOf("_http._tcp.", "_hap._tcp.", "_googlecast._tcp.", "_airplay._tcp.", "_matter._tcp.", "_services._dns-sd._udp.")
+        val types = listOf("_http._tcp.", "_hap._tcp.", "_googlecast._tcp.", "_airplay._tcp.", "_matter._tcp.", "_tuya._tcp.", "_miot._tcp.", "_yeelight._tcp.", "_services._dns-sd._udp.")
         types.map { type ->
             async {
                 discoverNsdType(type)
