@@ -129,31 +129,40 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 ?: error("Загрузка завершилась, но исходный видеоролик не найден.")
 
             val baseName = downloaded.name.substringBeforeLast('.', downloaded.name).take(170)
-            var output = File(outputDirectory, baseName + ".avi")
-            if (output.canonicalFile == downloaded.canonicalFile) {
-                output = File(outputDirectory, baseName + " (AVI).avi")
+            val output = if (outputFormat == "avi") {
+                val aviFile = File(outputDirectory, baseName + ".avi").let { candidate ->
+                    if (candidate.canonicalFile == downloaded.canonicalFile) {
+                        File(outputDirectory, baseName + " (AVI).avi")
+                    } else candidate
+                }
+                val durationSeconds = probeDuration(downloaded)
+                transcodeToAvi(downloaded, aviFile, durationSeconds, outputFormat)
+                if (!aviFile.isFile || aviFile.length() < 1024L) {
+                    error("FFmpeg не создал готовый AVI-файл.")
+                }
+                downloaded.delete()
+                aviFile
+            } else {
+                if (!downloaded.extension.equals("mp4", true)) {
+                    error("VK не предоставил совместимый MP4-поток для выбранного формата.")
+                }
+                downloaded
             }
-
-            val durationSeconds = probeDuration(downloaded)
-            transcodeToAvi(downloaded, output, durationSeconds)
-            if (!output.isFile || output.length() < 1024L) {
-                error("FFmpeg не создал готовый AVI-файл.")
-            }
-            downloaded.delete()
 
             setProgress(
                 workDataOf(
                     "phase" to "publish",
+                    "format" to outputFormat,
                     "progress" to 100,
                     "download_progress" to 100,
-                    "conversion_progress" to 100,
+                    "conversion_progress" to if (outputFormat == "avi") 100 else 0,
                     "speed" to "",
                     "eta" to "",
-                    "line" to "Сохранение готового AVI в Download/VK Видео"
+                    "line" to "Сохранение готового " + outputFormat.uppercase() + " в Download/VK Видео"
                 )
             )
             val saved = try {
-                publishToDownloads(output)
+                publishToDownloads(output, outputFormat)
             } finally {
                 cleanupNewFiles(outputDirectory, before)
             }
