@@ -1,51 +1,38 @@
 # KOJIMA HOME OFFLINE
 
-Standalone Android app for discovering KOJIMA smart-home devices on the current local network. Discovery is designed to work without cloud access or an internet connection.
+Standalone Android app for discovering KOJIMA Wi-Fi smart-home devices on the phone's physical local Wi-Fi network. Scans are pinned to Wi-Fi even when Android has an active VPN route.
 
-## Device families in the recognition catalogue
+## KOJIMA Wi-Fi product families
 
-The built-in model catalogue includes identifiers published for KOJIMA HOME-compatible products:
-- Wi-Fi smart plugs and power strips: KOJIMA-SS-Wi-Fi-EU, KOJIMA-SS-Wi-Fi-EU-LITE, KOJIMA-PS-WI-FI-EU.
-- Wi-Fi and Zigbee relays/switches: KOJIMA-SR-* and KOJIMA-SS-ZGB-*.
-- E27, E14, GU10 and Zigbee GU5.3/GX53 lamps.
-- RGB/RGBIC strips, ceiling lights and night lights.
-- Temperature/humidity, motion and vibration sensors.
-- Wi-Fi cameras, including SSC camera model identifiers.
+The recognition catalogue includes Wi-Fi models published by KOJIMA:
+- Smart plugs and power strips: KOJIMA-SS-Wi-Fi-EU, KOJIMA-SS-Wi-Fi-EU-LITE, KOJIMA-PS-WI-FI-EU.
+- Wi-Fi relays / switch modules: KOJIMA-SR-WI-FI-EU, KOJIMA-SR-II-WI-FI-EU, KOJIMA-SR-WI-FI-RF-EU.
+- Wi-Fi lamps and luminaires: E27, E14, GU10, RGB/RGBIC strips, ceiling lights and night lights.
+- Wi-Fi cameras and sensors where their local network service is visible.
 
-## Local discovery protocols
+The app does not add Zigbee, Bluetooth or 433 MHz radio scanning. Zigbee wall switches and radio-only switches are not Wi-Fi hosts and cannot be detected or controlled directly by the phone's Wi-Fi adapter.
 
-- IPv4 subnet scan of common TCP service ports.
-- SSDP / UPnP multicast discovery.
-- Android NSD (mDNS / DNS-SD) discovery for common smart-home service types.
+## Local discovery methods (1.3.0)
+
+- Physical Wi-Fi route selection. TCP and UDP sockets are explicitly bound to the Wi-Fi network so an active VPN does not redirect LAN probes into the VPN tunnel.
+- Full IPv4 subnet sweep across the detected Wi-Fi subnet.
+- Expanded TCP port checks for web panels, RTSP cameras, MQTT, Tuya LAN and common smart-home/network services.
+- ARP cache import so hosts already learned by Android can appear even when their TCP ports are closed.
+- SSDP / UPnP queries for general devices, gateways and media renderers; records include advertised device description URL and port.
+- Android NSD / mDNS / DNS-SD discovery for HTTP, HomeKit, Shelly, Tuya, Smart Life, MiIO, MiOT, Yeelight, Google Cast, AirPlay and Matter services.
 - ONVIF WS-Discovery for compatible network cameras.
-- Passive Tuya-LAN UDP announcement detection on ports 6666 and 6667, including known KOJIMA model-string matching when the firmware exposes readable identifiers.
+- Tuya LAN UDP listeners on 6666 and 6667, including legacy JSON/AES payload parsing.
+- Active Tuya 3.5 discovery on UDP 7000 using the LAN discovery request; replies are received on the same bound socket and parsed as 6699/AES-GCM frames.
+- Yeelight-compatible LAN bulb discovery on UDP 1982.
 
-All scan destinations are limited to the currently connected private Wi-Fi network or its standard local multicast groups. No external servers, cloud endpoints or vendor accounts are contacted.
+## Compatibility limits
 
-## Important compatibility limits
+No single protocol can enumerate every device on every router. Results depend on device firmware, whether LAN discovery is enabled, Wi-Fi client isolation, VLAN separation and whether the device responds locally. Devices that communicate only through a vendor cloud, a different isolated subnet, Zigbee, BLE or 433 MHz cannot be discovered as ordinary Wi-Fi hosts with this app.
 
-The model catalogue is a recognition list, not proof that every listed model exposes a local control API. The public KOJIMA catalogue includes Wi-Fi, Zigbee, Bluetooth and 433 MHz variants:
-- Wi-Fi devices can be discovered only when they expose a reachable service or local protocol announcement.
-- Tuya-LAN discovery is passive and best-effort. Some firmware sends encrypted announcements or requires a vendor-app handshake; encrypted payloads are not decrypted.
-- Zigbee devices are not directly visible as Wi-Fi hosts. They require a compatible Zigbee coordinator/gateway on the LAN and a supported gateway API.
-- Bluetooth devices require a separate BLE scan and Android nearby-device permissions.
-- 433 MHz devices require compatible radio hardware; a phone's Wi-Fi adapter cannot receive those signals.
-- ONVIF discovers compatible cameras but does not automatically provide their video stream or credentials.
-- Local control is not enabled merely because a device is discovered. Each model/firmware needs a verified command protocol, and some platforms require per-device local keys. This build does not guess keys or send control commands.
+Tuya announcements can expose a device ID, product key and protocol version, but do not necessarily expose the KOJIMA retail model name. When firmware hides the model, the app may list it as a Tuya Wi-Fi device. Local control requires a verified device protocol, the device's individual local key and a model-specific datapoint map. The app does not guess local keys or pretend that a packet was a successful switch command.
+
+Camera discovery does not automatically unlock video. Viewing still requires a camera-provided local RTSP/ONVIF stream and, when enabled, its credentials.
 
 ## Build
 
-Open this folder as an Android Gradle project, or run the **Build KOJIMA HOME OFFLINE** GitHub Actions workflow from the repository Actions tab.
-
-
-## Wi-Fi discovery improvements (1.1.0)
-
-- SSDP/UPnP request uses correctly terminated CRLF lines.
-- Expanded DNS-SD/mDNS service browse: HTTP, HomeKit, Matter, Tuya, MiOT, Yeelight, Google Cast and AirPlay.
-- Yeelight-compatible bulb discovery on UDP 1982.
-- For devices that answer the Yeelight probe, local TCP commands for power on/off and brightness are exposed in the device card.
-- Tuya LAN UDP 6666/6667 announcements are inspected; supported 55AA discovery payloads are decoded to extract device ID, product key and protocol version.
-- Tuya control is not claimed: protocol 3.3+ requires the individual device local key and a model-specific datapoint map. The app does not guess keys.
-- Wi-Fi subnet TCP checks include common web, RTSP, MQTT and Tuya ports.
-
-This build intentionally targets Wi-Fi devices only. Zigbee, Bluetooth and 433 MHz radio devices are excluded.
+Open this folder as an Android Gradle project, or run the Build KOJIMA HOME OFFLINE GitHub Actions workflow from the repository Actions tab.
