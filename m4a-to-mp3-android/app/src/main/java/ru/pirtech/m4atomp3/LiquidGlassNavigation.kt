@@ -152,12 +152,19 @@ private fun AnimatedGlassTabs(
                     fun tabAt(x: Float): Int =
                         (x / size.width.coerceAtLeast(1).toFloat() * labels.size)
                             .toInt().coerceIn(0, labels.lastIndex)
+                    var pendingTab = 0
                     detectDragGesturesAfterLongPress(
-                        onDragStart = { position -> latestOnSelect(tabAt(position.x)) },
+                        onDragStart = { position ->
+                            pendingTab = tabAt(position.x)
+                        },
                         onDrag = { change, _ ->
                             change.consume()
-                            latestOnSelect(tabAt(change.position.x))
-                        }
+                            pendingTab = tabAt(change.position.x)
+                        },
+                        onDragEnd = {
+                            latestOnSelect(pendingTab)
+                        },
+                        onDragCancel = {}
                     )
                 }
             }
