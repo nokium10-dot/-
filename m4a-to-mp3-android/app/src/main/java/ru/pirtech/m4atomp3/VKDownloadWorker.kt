@@ -33,6 +33,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
     companion object {
         const val UNIQUE_WORK = "vk_video_avi_download"
         const val KEY_URL = "vk_url"
+        const val KEY_FORMAT = "vk_format"
         private const val CHANNEL_ID = "vk_video_downloader"
         private const val NOTIFICATION_ID = 4108
         private const val PROCESS_ID = "vk-video-avi-download"
@@ -49,6 +50,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
             return@withContext Result.failure(workDataOf("error" to "Нет разрешения на сохранение AVI в общей папке Download."))
         }
         val sourceUrl = inputData.getString(KEY_URL)?.trim().orEmpty()
+        val outputFormat = inputData.getString(KEY_FORMAT)?.lowercase()?.takeIf { it == "mp4" || it == "avi" } ?: "avi"
         if (sourceUrl.isBlank()) return@withContext Result.failure(workDataOf("error" to "Не передана ссылка VK."))
 
         val normalizedUrl = try {
@@ -78,7 +80,8 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 .addOption("--live-from-start")
                 .addOption("--socket-timeout", "25")
                 .addOption("--concurrent-fragments", "4")
-                .addOption("-f", "bv*+ba/b")
+                .addOption("-f", if (outputFormat == "mp4") "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]" else "bv*+ba/b")
+                .apply { if (outputFormat == "mp4") addOption("--merge-output-format", "mp4") }
                 .addOption("-o", File(outputDirectory, "%(title).180B [%(id)s].%(ext)s").absolutePath)
 
             val lastNotificationAt = AtomicLong(0L)
@@ -90,6 +93,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 setProgressAsync(
                     workDataOf(
                         "phase" to "download",
+                        "format" to outputFormat,
                         "progress" to safePercent,
                         "download_progress" to safePercent,
                         "conversion_progress" to 0,
