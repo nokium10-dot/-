@@ -25,13 +25,12 @@ jobs:
         run: |
           set -euo pipefail
           test -s "$HOME/.android/debug.keystore"
-          mkdir -p "$RUNNER_TEMP"
-          cp "$HOME/.android/debug.keystore" "$RUNNER_TEMP/legacy130.debug.keystore"
-          keytool -list -keystore "$RUNNER_TEMP/legacy130.debug.keystore" \
+          cp "$HOME/.android/debug.keystore" "$HOME/.android/legacy130.debug.keystore"
+          keytool -list -keystore "$HOME/.android/legacy130.debug.keystore" \
             -storepass android -alias androiddebugkey
 
       - name: Preserve legacy key in dedicated Actions cache
         uses: actions/cache/save@v4
         with:
-          path: ${{ runner.temp }}/legacy130.debug.keystore
+          path: ~/.android/legacy130.debug.keystore
           key: m4a-to-mp3-android-legacy130-signing-key-v1
