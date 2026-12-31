@@ -436,11 +436,12 @@ private fun ConverterApp(
                 Toast.makeText(context, "Не удалось получить выбранный медиафайл.", Toast.LENGTH_LONG).show()
             } else {
                 val displayName = withContext(Dispatchers.IO) { queryName(context, uri) }
+                val incomingMime = incoming.type.orEmpty()
                 val isM4a = M4aFilePolicy.isM4aFileName(displayName) &&
-                    M4aFilePolicy.acceptsMimeType(incoming.type)
+                    M4aFilePolicy.acceptsMimeType(incomingMime)
                 val isVideo = (Mp4FilePolicy.isMp4FileName(displayName) || displayName.endsWith(".avi", true)) &&
-                    (incoming.type.isNullOrBlank() || incoming.type.startsWith("video/", ignoreCase = true) ||
-                        incoming.type.equals("application/octet-stream", true))
+                    (incomingMime.isBlank() || incomingMime.startsWith("video/", ignoreCase = true) ||
+                        incomingMime.equals("application/octet-stream", true))
                 if (!isM4a && !isVideo) {
                     Toast.makeText(context, "Поддерживаются M4A, MP4 и AVI.", Toast.LENGTH_LONG).show()
                 } else {
