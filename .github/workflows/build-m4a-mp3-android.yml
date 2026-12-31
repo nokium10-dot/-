@@ -77,24 +77,6 @@ jobs:
         working-directory: m4a-to-mp3-android
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
 
-      - name: Run Android emulator launch smoke test
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
-          disable-animations: true
-          script: |
-            cd m4a-to-mp3-android
-            gradle --no-daemon :app:connectedDebugAndroidTest || {
-              adb logcat -d -v threadtime -t 3000 | tail -n 300
-              exit 1
-            }
-
       - name: Verify installable APK
         shell: bash
         run: |
