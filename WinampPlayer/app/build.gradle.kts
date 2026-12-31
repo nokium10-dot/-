@@ -5,7 +5,7 @@ plugins {
 }
 android {
     namespace = "com.pirtech.wavamp"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.pirtech.wavamp"
         minSdk = 26
