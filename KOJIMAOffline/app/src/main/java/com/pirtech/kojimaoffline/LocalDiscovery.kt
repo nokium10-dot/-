@@ -34,11 +34,11 @@ class LocalDiscovery(
         try {
             lock.setReferenceCounted(false)
             lock.acquire()
-            val ssdp = async { discoverSsdp() }
-            val mdns = async { discoverMdns() }
-            val onvif = async { OnvifDiscovery(route).discover() }
-            val tuya = async { TuyaLanDiscovery(context, route).discover() }
-            val yeelight = async { YeelightDiscovery(route).discover() }
+            val ssdp = async { runCatching { discoverSsdp() }.getOrDefault(emptyList()) }
+            val mdns = async { runCatching { discoverMdns() }.getOrDefault(emptyList()) }
+            val onvif = async { runCatching { OnvifDiscovery(route).discover() }.getOrDefault(emptyList()) }
+            val tuya = async { runCatching { TuyaLanDiscovery(context, route).discover() }.getOrDefault(emptyList()) }
+            val yeelight = async { runCatching { YeelightDiscovery(route).discover() }.getOrDefault(emptyList()) }
             (ssdp.await() + mdns.await() + onvif.await() + tuya.await() + yeelight.await())
                 .filter { route.contains(it.ip) && !route.isOwnAddress(it.ip) }
                 .forEach { device ->
@@ -146,10 +146,11 @@ class LocalDiscovery(
             "_shelly._tcp.", "_tuya._tcp.", "_smartlife._tcp.",
             "_miio._tcp.", "_miot._tcp.", "_yeelight._tcp.",
             "_googlecast._tcp.", "_airplay._tcp.", "_matter._tcp.",
-            "_ipp._tcp.", "_printer._tcp.", "_scanner._tcp.",
-            "_mqtt._tcp.", "_home-assistant._tcp.", "_services._dns-sd._udp."
+            "_services._dns-sd._udp."
         )
-        types.map { type -> async { discoverNsdType(type) } }.awaitAll().flatten()
+        types.map { type ->
+            async { runCatching { discoverNsdType(type) }.getOrDefault(emptyList()) }
+        }.awaitAll().flatten()
     }
 
     private suspend fun discoverNsdType(type: String): List<FoundDevice> {
