@@ -107,7 +107,8 @@ class PlaybackService : Service() {
         val p = player ?: return
         try {
             p.stop()
-            val media = Media(libVlc, Uri.parse(track.uri))
+            val vlc = libVlc ?: return
+            val media = Media(vlc, Uri.parse(track.uri))
             media.setMeta(Media.Meta.Title, track.title)
             mediaPlayerSetMedia(p, media)
             media.release()
