@@ -3,7 +3,6 @@ package com.pirtech.kojimaoffline
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
-import android.net.Network
 import android.net.NetworkCapabilities
 import java.net.DatagramSocket
 import java.net.Inet4Address
@@ -12,20 +11,17 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * Physical Wi-Fi route used by LAN discovery.
+ * Describes the phone's active Wi-Fi subnet.
  *
- * It works whether VPN is enabled or disabled: the app searches Android's
- * available networks for the real Wi-Fi transport and binds each probe to it.
- * The system default network is not assumed to be Wi-Fi.
+ * The app does not force-bind sockets to a selected Android Network. It uses
+ * normal system routing; the user is expected to be connected to the home Wi-Fi.
  */
 data class WifiRoute(
-    val network: Network,
     val linkProperties: LinkProperties,
     val localAddress: Inet4Address,
     val prefixLength: Int
 ) {
     val localIp: String get() = localAddress.hostAddress ?: ""
-    val interfaceName: String get() = linkProperties.interfaceName.orEmpty()
 
     private val addressInt: Int by lazy {
         val b = localAddress.address
@@ -48,9 +44,6 @@ data class WifiRoute(
             )
         )
 
-    val hostCount: Int get() = (broadcastInt.toLong() - networkInt.toLong() - 1L)
-        .coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-
     fun contains(ip: String): Boolean {
         val target = runCatching { InetAddress.getByName(ip) as? Inet4Address }.getOrNull() ?: return false
         val b = target.address
@@ -61,19 +54,15 @@ data class WifiRoute(
         return (value and mask) == networkInt
     }
 
-    /** Must be called before bind/connect. */
-    fun bind(socket: DatagramSocket) {
-        network.bindSocket(socket)
-    }
-
-    fun newTcpSocket(): Socket = network.socketFactory.createSocket()
+    // Ordinary sockets use the system's active route; UDP is bound to the
+    // local Wi-Fi address so local multicast/broadcast requests use that NIC.
+    fun newTcpSocket(): Socket = Socket()
 
     fun newUdpSocket(port: Int = 0): DatagramSocket {
         val socket = DatagramSocket(null)
         try {
             socket.reuseAddress = true
             socket.broadcast = true
-            bind(socket)
             socket.bind(InetSocketAddress(localAddress, port))
             return socket
         } catch (e: Exception) {
@@ -88,41 +77,17 @@ data class WifiRoute(
 object WifiRouteFinder {
     fun find(context: Context): WifiRoute? {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val active = manager.activeNetwork
+        val active = manager.activeNetwork ?: return null
+        val capabilities = manager.getNetworkCapabilities(active) ?: return null
+        if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return null
 
-        val candidates = manager.allNetworks.mapNotNull { network ->
-            val caps = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
-            // A physical Wi-Fi route is selected in both VPN and non-VPN sessions.
-            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return@mapNotNull null
+        val properties = manager.getLinkProperties(active) ?: return null
+        val link = properties.linkAddresses.firstOrNull { it.address is Inet4Address } ?: return null
+        val address = link.address as Inet4Address
+        if (link.prefixLength !in 8..30 || address.isAnyLocalAddress ||
+            address.isLoopbackAddress || address.isLinkLocalAddress
+        ) return null
 
-            val props = manager.getLinkProperties(network) ?: return@mapNotNull null
-            val iface = props.interfaceName.orEmpty().lowercase()
-            val looksLikeVpnInterface = iface.startsWith("tun") || iface.startsWith("tap") ||
-                iface.startsWith("ppp") || iface.startsWith("ipsec")
-            val looksLikeWifiInterface = iface.startsWith("wlan") || iface.startsWith("wifi") ||
-                iface.startsWith("ap") || iface.contains("wlan")
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && !looksLikeWifiInterface) {
-                return@mapNotNull null
-            }
-            if (looksLikeVpnInterface) return@mapNotNull null
-
-            val link = props.linkAddresses.firstOrNull { it.address is Inet4Address } ?: return@mapNotNull null
-            val address = link.address as Inet4Address
-            // Private IPv4 LANs are usual, but do not assume the provider uses one of
-            // the RFC1918 ranges. Reject only unusable/link-local addresses.
-            if (link.prefixLength !in 8..30 || address.isAnyLocalAddress ||
-                address.isLoopbackAddress || address.isLinkLocalAddress
-            ) return@mapNotNull null
-
-            val score = (if (network == active) 100 else 0) +
-                (if (looksLikeWifiInterface) 40 else 0) +
-                (if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)) 10 else 0) +
-                (if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) 5 else 0)
-            Triple(score, network, WifiRoute(network, props, address, link.prefixLength))
-        }
-
-        // Without VPN the Wi-Fi network is normally active. With VPN, the physical
-        // Wi-Fi network remains in allNetworks and is selected by interface/transport.
-        return candidates.maxByOrNull { it.first }?.third
+        return WifiRoute(properties, address, link.prefixLength)
     }
 }
