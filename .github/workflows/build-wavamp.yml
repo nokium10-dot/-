@@ -1,0 +1,77 @@
+name: Build Wavamp APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'WinampPlayer/**'
+      - '.github/workflows/build-wavamp.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-wavamp
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Restore persistent signing key
+        id: keycache
+        uses: actions/cache@v4
+        with:
+          path: WinampPlayer/signing/wavamp.p12
+          key: wavamp-signing-key-v1
+
+      - name: Create signing key on first build
+        if: steps.keycache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p WinampPlayer/signing
+          keytool -genkeypair -v \
+            -keystore WinampPlayer/signing/wavamp.p12 \
+            -storetype PKCS12 \
+            -alias wavamp \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass wavamp-local -keypass wavamp-local \
+            -dname "CN=Wavamp Android, O=PirTech, C=NL"
+
+      - name: Configure signing
+        run: |
+          echo "WAVAMP_KEYSTORE=$GITHUB_WORKSPACE/WinampPlayer/signing/wavamp.p12" >> "$GITHUB_ENV"
+          echo "WAVAMP_STORE_PASS=wavamp-local" >> "$GITHUB_ENV"
+          echo "WAVAMP_KEY_ALIAS=wavamp" >> "$GITHUB_ENV"
+          echo "WAVAMP_KEY_PASS=wavamp-local" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        run: gradle -p WinampPlayer assembleRelease --no-daemon --stacktrace
+
+      - name: Prepare APK
+        run: |
+          mkdir -p dist
+          cp WinampPlayer/app/build/outputs/apk/release/app-release.apk dist/Wavamp-Android.apk
+          ls -lh dist/Wavamp-Android.apk
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wavamp-Android-APK
+          path: dist/Wavamp-Android.apk
+          if-no-files-found: error
+          retention-days: 30
