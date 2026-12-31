@@ -63,7 +63,7 @@ class TuyaLanDiscovery(
                             val bytes = packet.data.copyOfRange(packet.offset, packet.offset + packet.length)
                             if (port != 6666 && !hasTuyaFrame(bytes)) continue
                             val ip = packet.address.hostAddress ?: continue
-                            // Drop packets that arrived through VPN/other interfaces or from outside the home subnet.
+                            // Ignore announcements that do not belong to the current local subnet.
                             if (!route.contains(ip) || route.isOwnAddress(ip)) continue
                             val json = decodeAnnouncement(bytes, port) ?: continue
                             val device = toFoundDevice(ip, port, json)
