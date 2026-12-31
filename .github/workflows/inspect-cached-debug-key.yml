@@ -1,0 +1,53 @@
+name: Inspect cached converter signing key
+
+on:
+  push:
+    paths:
+      - ".github/workflows/inspect-cached-debug-key.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Restore branch-scoped converter key
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: m4a-to-mp3-android-signing-key-v1
+
+      - name: Inspect signing certificate without exposing the key
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY="$HOME/.android/debug.keystore"
+          if [ ! -s "$KEY" ]; then
+            echo "NO_KEY_FOUND_FOR_THIS_BRANCH"
+            exit 0
+          fi
+          FINGERPRINT="$(keytool -list -v -keystore "$KEY" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          echo "BRANCH_DEBUG_KEY_SHA256=$FINGERPRINT"
+          if [ "$FINGERPRINT" = "4cbb4b862c7720c022ee9358360a930f024c84de3c6ceb57d64ba5b8dad5c288" ]; then
+            cp "$KEY" "$HOME/.android/legacy161.debug.keystore"
+            echo "FOUND_ANDROID_1_6_1_SIGNING_KEY"
+          elif [ "$FINGERPRINT" = "8d3de8729139440bb6ab1338006fe1af345a23266e9a887e6e57e22a4af02a6c" ]; then
+            cp "$KEY" "$HOME/.android/legacy162.debug.keystore"
+            echo "FOUND_ANDROID_1_6_2_SIGNING_KEY"
+          else
+            echo "THIS_BRANCH_KEY_DOES_NOT_MATCH_1_6_1_OR_1_6_2"
+          fi
+
+      - name: Preserve 1.6.1 key if found
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/legacy161.debug.keystore
+          key: m4a-to-mp3-android-legacy161-signing-key-v1
