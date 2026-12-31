@@ -42,7 +42,7 @@ class DeviceScanner(private val context: Context) {
         val networkInt = ipInt and mask
         val broadcast = networkInt or mask.inv()
         val total = (broadcast - networkInt - 1).coerceAtMost(1022)
-        val portsToCheck = listOf(80, 443, 554, 8008, 8080, 1883, 5000, 6668, 7000, 9000)
+        val portsToCheck = listOf(80, 443, 554, 1883, 5000, 6666, 6667, 6668, 7000, 8008, 8080, 8888, 9000, 9999)
         val done = AtomicInteger(0)
         val semaphore = Semaphore(48)
         coroutineScope {
@@ -60,7 +60,7 @@ class DeviceScanner(private val context: Context) {
                         if (open.isNotEmpty()) {
                             val kind = when {
                                 554 in open -> "Камера / видеоустройство"
-                                1883 in open || 6668 in open -> "Умное IoT-устройство"
+                                1883 in open || 6666 in open || 6667 in open || 6668 in open -> "Умное IoT-устройство"
                                 8008 in open || 7000 in open -> "Медиаприставка / ТВ"
                                 80 in open || 8080 in open -> "Веб-интерфейс устройства"
                                 else -> "Сетевое устройство"
