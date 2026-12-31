@@ -7,12 +7,12 @@ android {
     compileSdk = 37
     compileSdkMinor = 2
     defaultConfig {
-        applicationId = "ru.pirtech.m4atomp3"
+        applicationId = "ru.pirtech.m4atomp3.debug"
         minSdk = 24
         targetSdk = 36
         ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
-        versionCode = 10
-        versionName = "1.6.0"
+        versionCode = 11
+        versionName = "1.6.1"
         vectorDrawables { useSupportLibrary = true }
     }
     buildTypes {
@@ -21,7 +21,6 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
-            applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
     }
