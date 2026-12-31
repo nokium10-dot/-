@@ -1,0 +1,63 @@
+package com.pirtech.kojimaoffline
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.NetworkCapabilities
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.atomic.AtomicInteger
+
+data class FoundDevice(val ip: String, val name: String, val kind: String, val ports: List<Int>, val detail: String)
+
+class DeviceScanner(private val context: Context) {
+    suspend fun scan(onProgress: (Int, Int) -> Unit): List<FoundDevice> = withContext(Dispatchers.IO) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork ?: return@withContext emptyList()
+        val caps = cm.getNetworkCapabilities(network)
+        if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return@withContext emptyList()
+        val props: LinkProperties = cm.getLinkProperties(network) ?: return@withContext emptyList()
+        val link = props.linkAddresses.firstOrNull { it.address is Inet4Address } ?: return@withContext emptyList()
+        val local = link.address as Inet4Address
+        val prefix = link.prefixLength
+        if (prefix !in 16..30) return@withContext emptyList()
+        val b = local.address.map { it.toInt() and 255 }
+        val ipInt = (b[0] shl 24) or (b[1] shl 16) or (b[2] shl 8) or b[3]
+        val mask = (-1 shl (32 - prefix))
+        val networkInt = ipInt and mask
+        val broadcast = networkInt or mask.inv()
+        val total = (broadcast - networkInt - 1).coerceAtMost(1022)
+        val portsToCheck = listOf(80, 443, 554, 8008, 8080, 1883, 5000, 6668, 7000, 9000)
+        val done = AtomicInteger(0)
+        coroutineScope {
+            (networkInt + 1 until broadcast).mapNotNull { address ->
+                if (address == ipInt) return@mapNotNull null
+                async {
+                    val host = listOf((address ushr 24) and 255, (address ushr 16) and 255, (address ushr 8) and 255, address and 255).joinToString(".")
+                    val open = portsToCheck.filter { port ->
+                        try { Socket().use { it.connect(InetSocketAddress(host, port), 180); true } }
+                        catch (_: Exception) { false }
+                    }
+                    val n = done.incrementAndGet()
+                    if (n % 4 == 0 || n == total) onProgress(n, total)
+                    if (open.isEmpty()) null else {
+                        val kind = when {
+                            554 in open -> "Камера / видеоустройство"
+                            1883 in open || 6668 in open -> "Умное IoT-устройство"
+                            8008 in open || 7000 in open -> "Медиаприставка / ТВ"
+                            80 in open || 8080 in open -> "Веб-интерфейс устройства"
+                            else -> "Сетевое устройство"
+                        }
+                        FoundDevice(host, "Устройство $host", kind, open, "Обнаружено по открытым локальным портам")
+                    }
+                }
+            }.awaitAll().filterNotNull().sortedBy { it.ip.substringAfterLast(".").toIntOrNull() ?: 0 }
+        }
+    }
+}
