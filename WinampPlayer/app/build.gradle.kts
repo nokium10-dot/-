@@ -14,6 +14,20 @@ android {
         versionName = "1.0.0"
     }
     buildFeatures { compose = true }
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("WAVAMP_KEYSTORE") ?: "signing/wavamp.p12")
+            storePassword = System.getenv("WAVAMP_STORE_PASS") ?: "wavamp-local"
+            keyAlias = System.getenv("WAVAMP_KEY_ALIAS") ?: "wavamp"
+            keyPassword = System.getenv("WAVAMP_KEY_PASS") ?: "wavamp-local"
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -34,6 +48,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
