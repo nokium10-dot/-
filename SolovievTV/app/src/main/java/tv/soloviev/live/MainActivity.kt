@@ -67,6 +67,7 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var controls: LinearLayout
     private lateinit var sidePanel: LinearLayout
+    private lateinit var sidePanelScroll: ScrollView
     private lateinit var panelTitle: TextView
     private var player: ExoPlayer? = null
     private var controlsVisible = false
@@ -168,10 +169,18 @@ class MainActivity : Activity() {
         }
         val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
         val panelWidthDp = minOf(380, screenWidthDp - if (isCompactLayout) 24 else 48).coerceAtLeast(240)
-        val panelParams = FrameLayout.LayoutParams(dp(panelWidthDp), -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+        val screenHeightDp = (resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt()
+        val panelHeightDp = minOf(620, screenHeightDp - 32).coerceAtLeast(220)
+        val panelParams = FrameLayout.LayoutParams(dp(panelWidthDp), dp(panelHeightDp), Gravity.END or Gravity.CENTER_VERTICAL).apply {
             setMargins(0, dp(16), dp(if (isCompactLayout) 8 else 24), dp(16))
         }
-        root.addView(sidePanel, panelParams)
+        sidePanelScroll = ScrollView(this).apply {
+            visibility = View.GONE
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            addView(sidePanel, ScrollView.LayoutParams(-1, -2))
+        }
+        root.addView(sidePanelScroll, panelParams)
 
         setContentView(root)
         createPlayer()
@@ -194,7 +203,8 @@ class MainActivity : Activity() {
                 it.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         refreshControls()
-                        statusText.text = if (isLive) "●  ЭФИР  ·  ${qualityHeight}p" else "ЗАПИСЬ  ·  ${qualityHeight}p"
+                        val q = if (qualityHeight <= 0) "АВТО" else "${qualityHeight}p"
+                        statusText.text = if (isLive) "●  ЭФИР  ·  $q" else "ЗАПИСЬ  ·  $q"
                     }
                     override fun onPlayerError(error: PlaybackException) {
                         statusText.text = "ВОССТАНОВЛЕНИЕ ЭФИРА"
@@ -380,7 +390,6 @@ class MainActivity : Activity() {
     private fun showControls() {
         controlsVisible = true
         controls.visibility = View.VISIBLE
-        refreshControls()
         buildControls()
         main.removeCallbacks(hideControlsTask)
         if (!panelVisible) main.postDelayed(hideControlsTask, 6500)
@@ -394,7 +403,7 @@ class MainActivity : Activity() {
 
     private fun refreshControls() {
         if (!::controls.isInitialized || !controlsVisible) return
-        // The labels are rebuilt on every interaction, so focus stays predictable on TV remotes.
+        buildControls()
     }
 
     private fun buildControls() {
@@ -528,7 +537,7 @@ class MainActivity : Activity() {
         controls.visibility = View.GONE
         sidePanel.removeAllViews()
         panelHeader(title)
-        sidePanel.visibility = View.VISIBLE
+        sidePanelScroll.visibility = View.VISIBLE
     }
 
     private fun panelHeader(title: String) {
@@ -546,7 +555,7 @@ class MainActivity : Activity() {
 
     private fun closePanel() {
         panelVisible = false
-        sidePanel.visibility = View.GONE
+        sidePanelScroll.visibility = View.GONE
         sidePanel.removeAllViews()
     }
 
@@ -567,6 +576,10 @@ class MainActivity : Activity() {
     }
 
     private fun goLive() {
+        if (!isLive) {
+            startLatest()
+            return
+        }
         val p = player ?: return
         if (!p.currentTimeline.isEmpty) p.seekToDefaultPosition()
         showControls()
@@ -665,6 +678,29 @@ class MainActivity : Activity() {
     private fun togglePlayback() {
         player?.let { if (it.isPlaying) it.pause() else it.play() }
         showControls()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::topText.isInitialized) {
+            topText.maxWidth = dp(if (isCompactLayout) 190 else 760)
+        }
+        if (::controls.isInitialized) {
+            val lp = controls.layoutParams as FrameLayout.LayoutParams
+            lp.setMargins(
+                dp(if (isCompactLayout) 10 else 22), 0,
+                dp(if (isCompactLayout) 10 else 22),
+                dp(if (isCompactLayout) 10 else 18)
+            )
+            controls.layoutParams = lp
+            if (controlsVisible) buildControls()
+        }
+        if (::sidePanelScroll.isInitialized) {
+            val lp = sidePanelScroll.layoutParams as FrameLayout.LayoutParams
+            val widthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+            lp.width = dp(minOf(380, widthDp - if (isCompactLayout) 24 else 48).coerceAtLeast(240))
+            sidePanelScroll.layoutParams = lp
+        }
     }
 
     override fun onResume() {
