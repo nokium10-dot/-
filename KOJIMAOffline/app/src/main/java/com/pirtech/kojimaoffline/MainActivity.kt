@@ -81,7 +81,7 @@ fun KojimaApp() {
                 }
                 Spacer(Modifier.height(24.dp))
                 Text("Устройства вашей сети", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("Поиск работает с VPN и без него: Tuya, UPnP, ONVIF, mDNS, CoAP, BACnet, KNX, ECHONET и сканирование локальной сети.", color = Muted, fontSize = 13.sp)
+                Text("Поиск умных устройств в домашней Wi-Fi-сети: Tuya, UPnP, ONVIF, mDNS, CoAP, BACnet, KNX и ECHONET.", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatCard("НАЙДЕНО", devices.size.toString(), Modifier.weight(1f))
@@ -97,7 +97,7 @@ fun KojimaApp() {
                             }
                             Button(onClick = {
                                 if (!scanning) {
-                                    scanning = true; error = null; progress = 0f; progressText = "Подключаемся напрямую к Wi-Fi…"
+                                    scanning = true; error = null; progress = 0f; progressText = "Сканируем домашнюю сеть…"
                                     scope.launch {
                                         try {
                                             val found = DeviceScanner(context).scan { done, total ->
@@ -105,7 +105,7 @@ fun KojimaApp() {
                                                 progressText = "Проверено $done из $total адресов"
                                             }
                                             devices = found
-                                            progressText = if (found.isEmpty()) "В Wi-Fi-подсети не найдено ответивших устройств" else "Поиск завершён · ${found.size} устройств"
+                                            progressText = if (found.isEmpty()) "В домашней сети не найдено ответивших устройств" else "Поиск завершён · ${found.size} устройств"
                                         } catch (e: Exception) { error = e.message ?: "Не удалось просканировать сеть"; progressText = "Ошибка сканирования" }
                                         scanning = false
                                     }
