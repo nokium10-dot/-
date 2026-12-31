@@ -218,12 +218,11 @@ class TuyaLanDiscovery(
     }
 
     private fun mergeDevice(old: FoundDevice, newer: FoundDevice): FoundDevice {
-        val oldGeneric = old.kind.contains("IoT") || old.name.startsWith("Tuya Wi-Fi")
-        val newSpecific = !newer.kind.contains("IoT") && !newer.name.startsWith("Tuya Wi-Fi")
+        val useNew = newer.discoveryRank() > old.discoveryRank()
         return FoundDevice(
             ip = old.ip,
-            name = if (oldGeneric && newSpecific) newer.name else old.name,
-            kind = if (oldGeneric && newSpecific) newer.kind else old.kind,
+            name = if (useNew) newer.name else old.name,
+            kind = if (useNew) newer.kind else old.kind,
             ports = (old.ports + newer.ports).distinct().sorted(),
             detail = listOf(old.detail, newer.detail).filter { it.isNotBlank() }.distinct().joinToString(" · ")
         )
