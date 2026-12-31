@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,7 +77,7 @@ fun KojimaApp() {
                 }
                 Spacer(Modifier.height(24.dp))
                 Text("Устройства вашей сети", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("Поиск по физической Wi-Fi-сети: Tuya, SSDP, ONVIF, mDNS, TCP и ARP. VPN-маршрут обходится.", color = Muted, fontSize = 13.sp)
+                Text("Поиск работает с VPN и без него: Tuya, UPnP, ONVIF, mDNS, CoAP, BACnet, KNX, ECHONET и сканирование локальной сети.", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatCard("НАЙДЕНО", devices.size.toString(), Modifier.weight(1f))
@@ -138,14 +139,16 @@ fun KojimaApp() {
                         items(shown, key = { it.ip }) { device ->
                             var controlStatus by remember(device.ip) { mutableStateOf("") }
                             var showCameraViewer by remember(device.ip) { mutableStateOf(false) }
+                            var showDeviceInfo by remember(device.ip) { mutableStateOf(false) }
+                            val isCamera = DeviceActionTools.isCamera(device)
                             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(Modifier.size(42.dp).background(Color(0xFF1C3444), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
                                             Icon(when {
-                                                device.kind.contains("Камера") -> Icons.Rounded.Videocam
-                                                device.kind.contains("Лампа") || device.kind.contains("освещение") -> Icons.Rounded.Lightbulb
-                                                device.kind.contains("ТВ") || device.kind.contains("приставка") -> Icons.Rounded.Tv
+                                                isCamera -> Icons.Rounded.Videocam
+                                                device.kind.contains("Лампа", true) || device.kind.contains("освещение", true) -> Icons.Rounded.Lightbulb
+                                                device.kind.contains("ТВ", true) || device.kind.contains("приставка", true) -> Icons.Rounded.Tv
                                                 device.kind.contains("IoT") -> Icons.Rounded.Lightbulb
                                                 else -> Icons.Rounded.Router
                                             }, null, tint = Accent)
@@ -157,22 +160,97 @@ fun KojimaApp() {
                                             Text("IP ${device.ip}  ·  Порты: ${device.ports.joinToString()}", color = Color(0xFF6F8299), fontSize = 10.sp)
                                         }
                                     }
-                                    if (device.kind.contains("Камера") || 554 in device.ports || 3702 in device.ports) {
-                                        Spacer(Modifier.height(10.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Button(onClick = { showCameraViewer = true }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bg)) {
-                                                Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(5.dp)); Text("Просмотр камеры")
-                                            }
-                                            if (80 in device.ports || 443 in device.ports || 8080 in device.ports) {
-                                                OutlinedButton(onClick = {
-                                                    val scheme = if (443 in device.ports) "https" else "http"
-                                                    val port = if (8080 in device.ports) 8080 else if (443 in device.ports) 443 else 80
-                                                    val uri = android.net.Uri.parse("$scheme://${device.ip}:$port")
-                                                    try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) } catch (_: Exception) { controlStatus = "Не удалось открыть веб-панель" }
-                                                }) { Text("Веб-панель") }
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("IP-адрес устройства", device.ip))
+                                                controlStatus = "IP-адрес скопирован"
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("IP", fontSize = 11.sp)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { showDeviceInfo = true },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Info, null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Сведения", fontSize = 11.sp)
+                                        }
+                                        Button(
+                                            onClick = {
+                                                val uri = android.net.Uri.parse(DeviceActionTools.webUrl(device))
+                                                try {
+                                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
+                                                } catch (_: Exception) {
+                                                    controlStatus = "Не удалось открыть адрес устройства"
+                                                }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bg)
+                                        ) {
+                                            Icon(Icons.Rounded.OpenInBrowser, null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Открыть", fontSize = 11.sp)
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    controlStatus = "Проверяю доступные сервисы…"
+                                                    controlStatus = DeviceActionTools.testConnection(context, device)
+                                                }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.NetworkCheck, null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Проверить связь", fontSize = 11.sp)
+                                        }
+                                        if (isCamera) {
+                                            OutlinedButton(
+                                                onClick = { showCameraViewer = true },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Просмотр", fontSize = 11.sp)
                                             }
                                         }
-                                        if (showCameraViewer) CameraViewerDialog(ip = device.ip, onDismiss = { showCameraViewer = false })
+                                    }
+                                    if (showDeviceInfo) {
+                                        AlertDialog(
+                                            onDismissRequest = { showDeviceInfo = false },
+                                            title = { Text(device.name) },
+                                            text = {
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Text("Тип: " + device.kind)
+                                                    Text("IP: " + device.ip)
+                                                    Text("Порты: " + device.ports.joinToString().ifBlank { "не определены" })
+                                                    Text("Обнаружение: " + device.detail.ifBlank { "локальная Wi-Fi-подсеть" })
+                                                    Text("Доступны копирование IP, открытие адреса и диагностика связи.")
+                                                }
+                                            },
+                                            confirmButton = {
+                                                TextButton(onClick = { showDeviceInfo = false }) { Text("Закрыть") }
+                                            },
+                                            dismissButton = {
+                                                TextButton(onClick = {
+                                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("IP", device.ip))
+                                                    controlStatus = "IP-адрес скопирован"
+                                                }) { Text("Копировать IP") }
+                                            }
+                                        )
+                                    }
+                                    if (isCamera && showCameraViewer) {
+                                        CameraViewerDialog(ip = device.ip, onDismiss = { showCameraViewer = false })
                                     }
                                     if (55443 in device.ports && device.kind.contains("Лампа")) {
                                         Spacer(Modifier.height(10.dp))
