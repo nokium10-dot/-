@@ -86,7 +86,12 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           disable-animations: true
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          script: |
+            cd m4a-to-mp3-android
+            gradle --no-daemon :app:connectedDebugAndroidTest || {
+              adb logcat -d -v threadtime -t 3000 | tail -n 300
+              exit 1
+            }
 
       - name: Verify installable APK
         shell: bash
