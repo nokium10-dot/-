@@ -15,18 +15,31 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-data class FoundDevice(val ip: String, val name: String, val kind: String, val ports: List<Int>, val detail: String)
+data class FoundDevice(val ip: String, val name: String, val kind: String, val ports: List<Int>, val detail: String) {
+    fun discoveryRank(): Int {
+        val value = "$name $kind $detail".lowercase()
+        return when {
+            "kojima" in value -> 100
+            "tuya" in value -> 85
+            "onvif" in value || "камера" in value -> 80
+            "лампа" in value || "освещ" in value || "розет" in value || "выключ" in value || "реле" in value -> 78
+            "yeelight" in value || "shelly" in value -> 75
+            "умное iot" in value || "iot-устройство" in value -> 55
+            "веб-интерфейс" in value -> 30
+            "сетевое устройство" in value || "устройство локальной сети" in value -> 20
+            "upnp-устройство" in value -> 15
+            else -> 5
+        }
+    }
+}
 
 class DeviceScanner(private val context: Context) {
     private fun mergeDevices(old: FoundDevice, newer: FoundDevice): FoundDevice {
-        val oldGeneric = old.kind.contains("IoT") || old.kind.contains("сетев") ||
-            old.kind.contains("Веб-интерфейс") || old.name.startsWith("Устройство ")
-        val newSpecific = !newer.kind.contains("IoT") && !newer.kind.contains("сетев") &&
-            !newer.kind.contains("Веб-интерфейс") && !newer.name.startsWith("Устройство ")
+        val useNew = newer.discoveryRank() > old.discoveryRank()
         return FoundDevice(
             ip = old.ip,
-            name = if (oldGeneric && newSpecific) newer.name else old.name,
-            kind = if (oldGeneric && newSpecific) newer.kind else old.kind,
+            name = if (useNew) newer.name else old.name,
+            kind = if (useNew) newer.kind else old.kind,
             ports = (old.ports + newer.ports).distinct().sorted(),
             detail = listOf(old.detail, newer.detail).filter { it.isNotBlank() }.distinct().joinToString(" · ")
         )
