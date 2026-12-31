@@ -69,7 +69,12 @@ internal fun LiquidGlassNavigationBar(
     AnimatedGlassTabs(
         labels = listOf("Конвертер", "Очередь", "Готовые", "Настройки"),
         icons = listOf(Icons.Default.AudioFile, Icons.Default.LibraryMusic, Icons.Default.DoneAll, Icons.Default.Tune),
-        accents = listOf(Color(0xFFB8A7FF), Color(0xFFFFB5D2), Color(0xFF8FE5D5)),
+        accents = listOf(
+            Color(0xFFB8A7FF),
+            Color(0xFFFFB5D2),
+            Color(0xFF8FE5D5),
+            Color(0xFFB8A7FF)
+        ),
         selectedIndex = selectedIndex,
         onSelect = onSelect,
         blurDp = blurDp,
