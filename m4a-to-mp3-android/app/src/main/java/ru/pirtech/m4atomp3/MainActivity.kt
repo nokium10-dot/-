@@ -181,6 +181,7 @@ private fun ConverterApp(
     var pendingDirectPath by remember { mutableStateOf<String?>(null) }
     var pendingDirectLabel by remember { mutableStateOf<String?>(null) }
     var pendingVkUrl by remember { mutableStateOf<String?>(null) }
+    var pendingVkFormat by remember { mutableStateOf("avi") }
     var progressPercent by remember { mutableIntStateOf(0) }
     var progressDone by remember { mutableIntStateOf(0) }
     var progressTotal by remember { mutableIntStateOf(0) }
@@ -314,9 +315,14 @@ private fun ConverterApp(
         else Toast.makeText(context, "Нужно разрешение на запись в общую папку Download на этой версии Android.", Toast.LENGTH_LONG).show()
     }
 
-    fun enqueueVkDownload(url: String) {
+    fun enqueueVkDownload(url: String, format: String) {
         val request = OneTimeWorkRequestBuilder<VKDownloadWorker>()
-            .setInputData(workDataOf(VKDownloadWorker.KEY_URL to url))
+            .setInputData(
+                workDataOf(
+                    VKDownloadWorker.KEY_URL to url,
+                    VKDownloadWorker.KEY_FORMAT to format
+                )
+            )
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             VKDownloadWorker.UNIQUE_WORK,
@@ -329,22 +335,25 @@ private fun ConverterApp(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         val url = pendingVkUrl
+        val format = pendingVkFormat
         pendingVkUrl = null
         if (granted && !url.isNullOrBlank()) {
-            enqueueVkDownload(url)
+            enqueueVkDownload(url, format)
         } else if (!granted) {
-            Toast.makeText(context, "Для сохранения AVI в общую папку Download нужно разрешение на запись.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Для сохранения видео в общую папку Download нужно разрешение на запись.", Toast.LENGTH_LONG).show()
         }
     }
 
-    fun requestVkDownload(url: String) {
+    fun requestVkDownload(url: String, format: String) {
+        val safeFormat = if (format.equals("mp4", true)) "mp4" else "avi"
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
             pendingVkUrl = url
+            pendingVkFormat = safeFormat
             legacyVkPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else {
-            enqueueVkDownload(url)
+            enqueueVkDownload(url, safeFormat)
         }
     }
 
@@ -510,7 +519,7 @@ private fun ConverterApp(
                                     )
                                     else -> VKDownloadScreen(
                                         workInfo = vkWorkInfo,
-                                        onStart = { url -> requestVkDownload(url) },
+                                        onStart = { url, format -> requestVkDownload(url, format) },
                                         onCancel = { WorkManager.getInstance(context).cancelUniqueWork(VKDownloadWorker.UNIQUE_WORK) }
                                     )
                                 }
