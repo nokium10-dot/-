@@ -220,7 +220,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
         }.getOrDefault(0.0)
     }
 
-    private suspend fun transcodeToAvi(input: File, output: File, durationSeconds: Double) {
+    private suspend fun transcodeToAvi(input: File, output: File, durationSeconds: Double, outputFormat: String) {
         val ffmpeg = File(applicationContext.applicationInfo.nativeLibraryDir, "libffmpeg.so")
         if (!ffmpeg.isFile) error("В сборке отсутствует встроенный FFmpeg.")
         if (!ffmpeg.canExecute()) runCatching { ffmpeg.setExecutable(true, false) }
@@ -303,6 +303,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
                                 "conversion_progress" to latestPercent,
                                 "speed" to speed,
                                 "eta" to eta,
+                                "format" to outputFormat,
                                 "line" to status
                             )
                         )
@@ -329,6 +330,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     "conversion_progress" to 100,
                     "speed" to "",
                     "eta" to "",
+                    "format" to outputFormat,
                     "line" to "Перекодирование AVI завершено"
                 )
             )
