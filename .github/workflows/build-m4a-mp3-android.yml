@@ -95,9 +95,19 @@ jobs:
           LINEAGE="$RUNNER_TEMP/m4a-android-signing-lineage.bin"
           SIGNED_APK="$RUNNER_TEMP/M4A-to-MP3-Android-v1.6.3-lineage.apk"
 
-          # Keep the 1.3.0 certificate as the v1/v2 signer for older Android versions.
-          # Android 9+ receives the 1.6.1 certificate with the v3 proof-of-rotation.
-          "$APKSIGNER" rotate --out "$LINEAGE" \
+          LEGACY_FP="$(keytool -list -v -keystore "$HOME/.android/legacy130.debug.keystore" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]' | head -n 1)"
+          CURRENT_FP="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]' | head -n 1)"
+          echo "Legacy 1.3.0 keystore certificate: $LEGACY_FP"
+          echo "Current 1.6.1 keystore certificate: $CURRENT_FP"
+          test -n "$LEGACY_FP"
+          test -n "$CURRENT_FP"
+          if [[ "$LEGACY_FP" == "$CURRENT_FP" ]]; then
+            echo "Both keystores contain the same certificate; no rotation is required."
+            cp "$APK" "$SIGNED_APK"
+          else
+            # Keep the 1.3.0 certificate as the v1/v2 signer for older Android versions.
+            # Android 9+ receives the 1.6.1 certificate with the v3 proof-of-rotation.
+            "$APKSIGNER" rotate --out "$LINEAGE" \
             --old-signer \
               --ks "$HOME/.android/legacy130.debug.keystore" \
               --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
@@ -107,7 +117,9 @@ jobs:
               --ks "$HOME/.android/debug.keystore" \
               --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android
 
-          "$APKSIGNER" sign \
+            "$APKSIGNER" lineage --in "$LINEAGE" --print-certs -v
+
+            "$APKSIGNER" sign \
             --ks "$HOME/.android/legacy130.debug.keystore" \
             --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
             --next-signer \
@@ -121,7 +133,15 @@ jobs:
           mv "$SIGNED_APK" "$APK"
           "$APKSIGNER" verify --verbose --min-sdk-version 24 "$APK"
           "$APKSIGNER" verify --verbose --min-sdk-version 28 "$APK"
-          "$APKSIGNER" lineage --in "$LINEAGE" --print-certs -v
+            "$APKSIGNER" lineage --in "$LINEAGE" --print-certs -v
+          fi
+
+          test -s "$SIGNED_APK"
+          mv "$SIGNED_APK" "$APK"
+          "$APKSIGNER" verify --verbose --min-sdk-version 24 "$APK"
+          if [[ -s "$LINEAGE" ]]; then
+            "$APKSIGNER" verify --verbose --min-sdk-version 28 "$APK"
+          fi
 
       - name: Verify installable APK
         shell: bash
