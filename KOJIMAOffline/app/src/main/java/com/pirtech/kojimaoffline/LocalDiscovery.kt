@@ -72,7 +72,7 @@ class LocalDiscovery(private val context: Context) {
                         val kind = classify(st + " " + server + " " + usn)
                         val ip = response.address.hostAddress ?: continue
                         results[ip] = FoundDevice(ip, friendlyName(server, usn, ip), kind, listOf(1900), "Обнаружено через SSDP / UPnP")
-                    } catch (_: java.net.SocketTimeoutException) { break }
+                    } catch (_: java.net.SocketTimeoutException) { continue }
                 }
             }
         } catch (_: Exception) { }
