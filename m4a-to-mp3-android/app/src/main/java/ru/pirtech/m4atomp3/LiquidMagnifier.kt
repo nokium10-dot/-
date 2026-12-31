@@ -45,11 +45,13 @@ internal fun LiquidMagnifierOverlay(backdrop: Backdrop) {
     BoxWithConstraints(Modifier.fillMaxSize().zIndex(5f)) {
         val density = LocalDensity.current
         val handleSizePx = with(density) { 64.dp.toPx() }
-        val safeEdgePx = with(density) { 68.dp.toPx() }
-        val initialCenter = remember(maxWidth, maxHeight, density) {
+        val safeEdgePx = with(density) { 72.dp.toPx() }
+        val containerWidthPx = with(density) { maxWidth.toPx() }
+        val containerHeightPx = with(density) { maxHeight.toPx() }
+        val initialCenter = remember(containerWidthPx, containerHeightPx, density) {
             Offset(
-                x = (with(density) { maxWidth.toPx() } - with(density) { 52.dp.toPx() }).coerceAtLeast(safeEdgePx),
-                y = (with(density) { maxHeight.toPx() } - with(density) { 150.dp.toPx() }).coerceAtLeast(safeEdgePx)
+                x = (containerWidthPx - with(density) { 52.dp.toPx() }).coerceIn(safeEdgePx, (containerWidthPx - safeEdgePx).coerceAtLeast(safeEdgePx)),
+                y = (containerHeightPx - with(density) { 150.dp.toPx() }).coerceIn(safeEdgePx, (containerHeightPx - safeEdgePx).coerceAtLeast(safeEdgePx))
             )
         }
         var center by remember { mutableStateOf(initialCenter) }
@@ -74,20 +76,16 @@ internal fun LiquidMagnifierOverlay(backdrop: Backdrop) {
                 .zIndex(1f)
                 .pointerInput(maxWidth, maxHeight) {
                     detectDragGesturesAfterLongPress(
-                        onDragStart = { touch ->
+                        onDragStart = {
                             expanded = true
-                            center = Offset(
-                                center.x + touch.x - handleSizePx / 2f,
-                                center.y + touch.y - handleSizePx / 2f
-                            )
                         },
                         onDragEnd = { expanded = false },
                         onDragCancel = { expanded = false },
                         onDrag = { change, dragAmount ->
                             change.consume()
                             center = Offset(
-                                (center.x + dragAmount.x).coerceIn(safeEdgePx, size.width.toFloat() - safeEdgePx),
-                                (center.y + dragAmount.y).coerceIn(safeEdgePx, size.height.toFloat() - safeEdgePx)
+                                (center.x + dragAmount.x).coerceIn(safeEdgePx, (containerWidthPx - safeEdgePx).coerceAtLeast(safeEdgePx)),
+                                (center.y + dragAmount.y).coerceIn(safeEdgePx, (containerHeightPx - safeEdgePx).coerceAtLeast(safeEdgePx))
                             )
                         }
                     )
