@@ -105,15 +105,14 @@ class DeviceScanner(private val context: Context) {
 
     suspend fun scan(onProgress: (Int, Int) -> Unit): List<FoundDevice> = withContext(Dispatchers.IO) {
         val route = WifiRouteFinder.find(context)
-            ?: throw IllegalStateException("Не найдена активная Wi-Fi-сеть. Подключитесь к Wi-Fi; VPN можно оставить включённым или выключить.")
+            ?: throw IllegalStateException("Телефон не подключён к Wi-Fi. Подключитесь к домашней сети и повторите поиск.")
         if (route.prefixLength !in 16..30) {
             throw IllegalStateException("Слишком широкая или нестандартная Wi-Fi-подсеть (" + route.prefixLength + "). Поддерживается диапазон до /16.")
         }
 
         val discovered = ConcurrentHashMap<String, FoundDevice>()
 
-        // All discovery protocols use the physical Wi-Fi route. This is identical
-        // when VPN is on and off; the system default route is never assumed.
+        // Discovery protocols use the phone's normal active Wi-Fi route.
         try {
             LocalDiscovery(context, route).discover().forEach { device ->
                 if (route.contains(device.ip) && !route.isOwnAddress(device.ip)) {
