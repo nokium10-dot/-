@@ -36,3 +36,16 @@ The model catalogue is a recognition list, not proof that every listed model exp
 ## Build
 
 Open this folder as an Android Gradle project, or run the **Build KOJIMA HOME OFFLINE** GitHub Actions workflow from the repository Actions tab.
+
+
+## Wi-Fi discovery improvements (1.1.0)
+
+- SSDP/UPnP request uses correctly terminated CRLF lines.
+- Expanded DNS-SD/mDNS service browse: HTTP, HomeKit, Matter, Tuya, MiOT, Yeelight, Google Cast and AirPlay.
+- Yeelight-compatible bulb discovery on UDP 1982.
+- For devices that answer the Yeelight probe, local TCP commands for power on/off and brightness are exposed in the device card.
+- Tuya LAN UDP 6666/6667 announcements are inspected; supported 55AA discovery payloads are decoded to extract device ID, product key and protocol version.
+- Tuya control is not claimed: protocol 3.3+ requires the individual device local key and a model-specific datapoint map. The app does not guess keys.
+- Wi-Fi subnet TCP checks include common web, RTSP, MQTT and Tuya ports.
+
+This build intentionally targets Wi-Fi devices only. Zigbee, Bluetooth and 433 MHz radio devices are excluded.
