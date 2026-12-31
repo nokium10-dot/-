@@ -136,23 +136,54 @@ fun KojimaApp() {
                 } else {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
                         items(shown, key = { it.ip }) { device ->
+                            var controlStatus by remember(device.ip) { mutableStateOf("") }
                             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-                                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(42.dp).background(Color(0xFF1C3444), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                                        Icon(when {
-                                            device.kind.contains("Камера") -> Icons.Rounded.Videocam
-                                            device.kind.contains("ТВ") || device.kind.contains("приставка") -> Icons.Rounded.Tv
-                                            device.kind.contains("IoT") -> Icons.Rounded.Lightbulb
-                                            else -> Icons.Rounded.Router
-                                        }, null, tint = Accent)
+                                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(42.dp).background(Color(0xFF1C3444), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                                            Icon(when {
+                                                device.kind.contains("Камера") -> Icons.Rounded.Videocam
+                                                device.kind.contains("Лампа") || device.kind.contains("освещение") -> Icons.Rounded.Lightbulb
+                                                device.kind.contains("ТВ") || device.kind.contains("приставка") -> Icons.Rounded.Tv
+                                                device.kind.contains("IoT") -> Icons.Rounded.Lightbulb
+                                                else -> Icons.Rounded.Router
+                                            }, null, tint = Accent)
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(device.name, fontWeight = FontWeight.SemiBold)
+                                            Text(device.kind, color = Muted, fontSize = 12.sp)
+                                            Text("IP ${device.ip}  ·  Порты: ${device.ports.joinToString()}", color = Color(0xFF6F8299), fontSize = 10.sp)
+                                        }
                                     }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(device.name, fontWeight = FontWeight.SemiBold)
-                                        Text(device.kind, color = Muted, fontSize = 12.sp)
-                                        Text("IP ${device.ip}  ·  Порты: ${device.ports.joinToString()}", color = Color(0xFF6F8299), fontSize = 10.sp)
+                                    if (55443 in device.ports && device.kind.contains("Лампа")) {
+                                        Spacer(Modifier.height(10.dp))
+                                        Text("Локальное управление Yeelight", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(onClick = {
+                                                scope.launch {
+                                                    controlStatus = "Отправляю команду…"
+                                                    val result = YeelightControl().setPower(device.ip, true)
+                                                    controlStatus = if (result.isSuccess) "Команда включения отправлена" else "Не удалось подключиться к лампе"
+                                                }
+                                            }) { Text("Включить") }
+                                            OutlinedButton(onClick = {
+                                                scope.launch {
+                                                    controlStatus = "Отправляю команду…"
+                                                    val result = YeelightControl().setPower(device.ip, false)
+                                                    controlStatus = if (result.isSuccess) "Команда выключения отправлена" else "Не удалось подключиться к лампе"
+                                                }
+                                            }) { Text("Выключить") }
+                                            OutlinedButton(onClick = {
+                                                scope.launch {
+                                                    controlStatus = "Меняю яркость…"
+                                                    val result = YeelightControl().setBrightness(device.ip, 100)
+                                                    controlStatus = if (result.isSuccess) "Команда яркости 100% отправлена" else "Не удалось изменить яркость"
+                                                }
+                                            }) { Text("100%") }
+                                        }
+                                        if (controlStatus.isNotBlank()) Text(controlStatus, color = Muted, fontSize = 11.sp)
                                     }
-                                    Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
                                 }
                             }
                         }
