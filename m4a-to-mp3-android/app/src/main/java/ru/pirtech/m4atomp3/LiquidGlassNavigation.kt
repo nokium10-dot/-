@@ -1,5 +1,13 @@
 package ru.pirtech.m4atomp3
 
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.shapes.Capsule
+
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -51,6 +59,7 @@ internal fun LiquidGlassNavigationBar(
     highlightAlpha: Float,
     liquidMode: Boolean,
     refractionEnabled: Boolean,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier
 ) {
     AnimatedGlassTabs(
@@ -64,6 +73,7 @@ internal fun LiquidGlassNavigationBar(
         highlightAlpha = highlightAlpha,
         liquidMode = liquidMode,
         refractionEnabled = refractionEnabled,
+        backdrop = backdrop,
         height = 68.dp,
         cornerRadius = 27.dp,
         iconSize = 20.dp,
@@ -81,6 +91,7 @@ internal fun LiquidGlassModeTabs(
     highlightAlpha: Float,
     liquidMode: Boolean,
     refractionEnabled: Boolean,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier
 ) {
     AnimatedGlassTabs(
@@ -94,6 +105,7 @@ internal fun LiquidGlassModeTabs(
         highlightAlpha = highlightAlpha,
         liquidMode = liquidMode,
         refractionEnabled = refractionEnabled,
+        backdrop = backdrop,
         height = 55.dp,
         cornerRadius = 23.dp,
         iconSize = 17.dp,
@@ -114,26 +126,40 @@ private fun AnimatedGlassTabs(
     highlightAlpha: Float,
     liquidMode: Boolean,
     refractionEnabled: Boolean,
+    backdrop: Backdrop,
     height: Dp,
     cornerRadius: Dp,
     iconSize: Dp,
     labelSize: androidx.compose.ui.unit.TextUnit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
     BoxWithConstraints(
         modifier
             .height(height)
             .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = (highlightAlpha * 0.18f + blurDp / 300f).coerceIn(0f, 0.28f)),
-                        (if (liquidMode) Color(0xFF292640) else Color(0xFF242A38)).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f)),
-                        Color(0xFF182B38).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f))
+            .clip(RoundedCornerShape(cornerRadius))
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { Capsule() },
+                effects = {
+                    vibrancy()
+                    blur(blurDp.dp.toPx())
+                    if (refractionEnabled && liquidMode) {
+                        lens(18.dp.toPx(), 22.dp.toPx(), depthEffect = true, chromaticAberration = true)
+                    }
+                },
+                highlight = { Highlight.Default.copy(alpha = highlightAlpha.coerceIn(0f, 1f)) },
+                onDrawSurface = {
+                    drawRect(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = (highlightAlpha * 0.16f + blurDp / 350f).coerceIn(0f, 0.28f)),
+                                (if (liquidMode) Color(0xFF292640) else Color(0xFF242A38)).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f)),
+                                Color(0xFF182B38).copy(alpha = surfaceAlpha.coerceIn(0.18f, 0.92f))
+                            )
+                        )
                     )
-                )
+                }
             )
             .border(
                 1.dp,
@@ -144,14 +170,15 @@ private fun AnimatedGlassTabs(
                         Color(0xFF8FE5D5).copy(alpha = 0.15f)
                     )
                 ),
-                shape
+                Capsule()
             )
             .padding(4.dp)
     ) {
         val safeIndex = selectedIndex.coerceIn(0, labels.lastIndex)
         val segmentWidth = maxWidth / labels.size
+        val targetOffset = segmentWidth * safeIndex
         val indicatorOffset by animateDpAsState(
-            targetValue = segmentWidth * safeIndex,
+            targetValue = targetOffset,
             animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
             label = "glassTabIndicatorOffset"
         )
