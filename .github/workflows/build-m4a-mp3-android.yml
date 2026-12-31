@@ -84,7 +84,7 @@ jobs:
         working-directory: m4a-to-mp3-android
         run: gradle --no-daemon --no-build-cache clean :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
 
-      - name: Sign APK with Android 1.3.0 to 1.6.1 certificate lineage
+      - name: Verify APK uses the preserved Android 1.3.0 signing key
         shell: bash
         run: |
           set -euo pipefail
@@ -92,58 +92,29 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           LEGACY_KEY="$HOME/.android/legacy130.debug.keystore"
           CURRENT_KEY="$HOME/.android/debug.keystore"
-          LINEAGE="$RUNNER_TEMP/m4a-android-signing-lineage.bin"
-          SIGNED_APK="$RUNNER_TEMP/M4A-to-MP3-Android-v1.6.3-lineage.apk"
-
+          test -s "$APK"
           test -s "$LEGACY_KEY"
           test -s "$CURRENT_KEY"
+
           LEGACY_FP="$(keytool -list -v -keystore "$LEGACY_KEY" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]' | head -n 1)"
           CURRENT_FP="$(keytool -list -v -keystore "$CURRENT_KEY" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]' | head -n 1)"
-          echo "Legacy 1.3.0 certificate: $LEGACY_FP"
-          echo "Current branch certificate: $CURRENT_FP"
-          test -n "$LEGACY_FP"
-          test -n "$CURRENT_FP"
-
-          if [[ "$LEGACY_FP" == "$CURRENT_FP" ]]; then
-            echo "Both keystores are identical; preserve the existing signing identity."
-            cp "$APK" "$SIGNED_APK"
-          else
-            rm -f "$LINEAGE"
-            "$APKSIGNER" rotate --out "$LINEAGE" \
-              --old-signer \
-                --ks "$LEGACY_KEY" \
-                --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
-              --set-installed-data true --set-shared-uid true --set-permission true \
-              --set-rollback false --set-auth true \
-              --new-signer \
-                --ks "$CURRENT_KEY" \
-                --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android
-
-            "$APKSIGNER" lineage --in "$LINEAGE" --print-certs -v
-
-            "$APKSIGNER" sign \
-              --ks "$LEGACY_KEY" \
-              --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
-              --next-signer \
-              --ks "$CURRENT_KEY" \
-              --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
-              --lineage "$LINEAGE" \
-              --rotation-min-sdk-version 28 \
-              --out "$SIGNED_APK" "$APK"
-          fi
-
-          test -s "$SIGNED_APK"
-          mv "$SIGNED_APK" "$APK"
-          "$APKSIGNER" verify --verbose --min-sdk-version 24 "$APK"
           APK_FP="$("$APKSIGNER" verify --print-certs "$APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          test "$APK_FP" = "$LEGACY_FP" || {
-            echo "APK signer ($APK_FP) does not match preserved Android 1.3.0 key ($LEGACY_FP)"
+
+          echo "Android 1.3.0 certificate: $LEGACY_FP"
+          echo "Persistent Gradle debug certificate: $CURRENT_FP"
+          echo "Built APK certificate: $APK_FP"
+
+          test -n "$LEGACY_FP"
+          test "$CURRENT_FP" = "$LEGACY_FP" || {
+            echo "Persistent signing cache no longer matches Android 1.3.0"
             exit 1
           }
-          if [[ -s "$LINEAGE" ]]; then
-            "$APKSIGNER" verify --verbose --min-sdk-version 28 "$APK"
-            "$APKSIGNER" lineage --in "$LINEAGE" --print-certs -v
-          fi
+          test "$APK_FP" = "$LEGACY_FP" || {
+            echo "Gradle did not sign the APK with the configured Android 1.3.0 keystore"
+            exit 1
+          }
+          "$APKSIGNER" verify --verbose --min-sdk-version 24 "$APK"
+          echo "Verified: APK signing certificate matches Android 1.3.0 exactly."
 
       - name: Verify installable APK
         shell: bash
@@ -178,22 +149,19 @@ jobs:
           PY
           sha256sum "output/M4A-to-MP3-Android-v1.6.3.apk" | tee output/SHA256SUMS.txt
 
-      - name: Verify upgrade compatibility with Android 1.3.0 and inspect Android 1.6.1
+      - name: Verify update compatibility with Android 1.3.0 and inspect Android 1.6.1
         shell: bash
         run: |
           set -euo pipefail
           SOURCE_APK="output/M4A-to-MP3-Android-v1.6.3.apk"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer | head -n 1)"
-          LINEAGE="$RUNNER_TEMP/m4a-android-signing-lineage.bin"
           NEW_ID="$("$APKANALYZER" manifest application-id "$SOURCE_APK")"
           NEW_CODE="$("$APKANALYZER" manifest version-code "$SOURCE_APK")"
-          NEW_CERT="$("$APKSIGNER" verify --print-certs "$SOURCE_APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1)"
-          NEW_CERT_NORMALIZED="$(printf '%s' "$NEW_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          NEW_CERT="$("$APKSIGNER" verify --print-certs "$SOURCE_APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           test "$NEW_ID" = "ru.pirtech.m4atomp3.debug"
           test "$NEW_CODE" = "13"
-          test -n "$NEW_CERT_NORMALIZED"
-          "$APKSIGNER" verify --verbose --min-sdk-version 24 "$SOURCE_APK"
+          test -n "$NEW_CERT"
 
           for VERSION in 1.3.0 1.6.1; do
             OLD_APK="/tmp/M4A-to-MP3-Android-v$VERSION.apk"
@@ -202,42 +170,21 @@ jobs:
               -o "$OLD_APK"
             OLD_ID="$("$APKANALYZER" manifest application-id "$OLD_APK")"
             OLD_CODE="$("$APKANALYZER" manifest version-code "$OLD_APK")"
-            OLD_CERT="$("$APKSIGNER" verify --print-certs "$OLD_APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1)"
-            OLD_CERT_NORMALIZED="$(printf '%s' "$OLD_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-            test "$OLD_ID" = "$NEW_ID" || { echo "Package ID mismatch for $VERSION: $OLD_ID"; exit 1; }
-            test "$NEW_CODE" -gt "$OLD_CODE" || { echo "versionCode $NEW_CODE is not newer than $VERSION ($OLD_CODE)"; exit 1; }
-            echo "Android $VERSION: package=$OLD_ID versionCode=$OLD_CODE signer=$OLD_CERT_NORMALIZED"
-
+            OLD_CERT="$("$APKSIGNER" verify --print-certs "$OLD_APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            test "$OLD_ID" = "$NEW_ID" || { echo "Package ID mismatch for $VERSION"; exit 1; }
+            test "$NEW_CODE" -gt "$OLD_CODE" || { echo "versionCode is not newer than $VERSION"; exit 1; }
             if [[ "$VERSION" == "1.3.0" ]]; then
-              if [[ -s "$LINEAGE" ]]; then
-                LINEAGE_REPORT="$("$APKSIGNER" lineage --in "$LINEAGE" --print-certs -v 2>&1)"
-                NORMALIZED_LINEAGE="$(printf '%s' "$LINEAGE_REPORT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-                grep -Fq "$OLD_CERT_NORMALIZED" <<< "$NORMALIZED_LINEAGE"
-              else
-                test "$NEW_CERT_NORMALIZED" = "$OLD_CERT_NORMALIZED" || {
-                  echo "New APK is not signed with Android 1.3.0 certificate"
-                  exit 1
-                }
-              fi
-              echo "Update compatibility verified for Android 1.3.0"
-            elif [[ -s "$LINEAGE" ]]; then
-              NORMALIZED_LINEAGE="$(printf '%s' "$("$APKSIGNER" lineage --in "$LINEAGE" --print-certs -v 2>&1)" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-              if grep -Fq "$OLD_CERT_NORMALIZED" <<< "$NORMALIZED_LINEAGE"; then
-                echo "Update compatibility verified for Android 1.6.1"
-              else
-                echo "WARNING: Android 1.6.1 signer is not in the available signing lineage."
-                echo "The 1.6.1 signing private key is not available in the persistent keystore cache; installing 1.6.3 over 1.6.1 may require uninstalling 1.6.1 first."
-                echo "::warning::Android 1.6.1 uses a different signing certificate that is not available for a valid update lineage."
-                echo "Android 1.6.1: update requires a reinstall because its original private signing key is unavailable." >> "$GITHUB_STEP_SUMMARY"
-              fi
+              test "$NEW_CERT" = "$OLD_CERT" || {
+                echo "APK 1.6.3 is not update-compatible with Android 1.3.0"
+                exit 1
+              }
+              echo "PASS: update signature matches Android 1.3.0"
+            elif [[ "$NEW_CERT" == "$OLD_CERT" ]]; then
+              echo "PASS: update signature matches Android 1.6.1"
             else
-              if [[ "$NEW_CERT_NORMALIZED" == "$OLD_CERT_NORMALIZED" ]]; then
-                echo "Update compatibility verified for Android 1.6.1"
-              else
-                echo "WARNING: Android 1.6.1 uses a different signing certificate; the old private key is not available."
-                echo "::warning::Android 1.6.1 signing key is unavailable; a direct in-place update cannot be verified."
-                echo "Android 1.6.1: the published APK has a different signing certificate. A direct update is not supported unless its original signing key is recovered." >> "$GITHUB_STEP_SUMMARY"
-              fi
+              echo "WARNING: Android 1.6.1 release uses a different signer."
+              echo "Its original private signing key is not available; direct upgrade over 1.6.1 cannot be guaranteed."
+              echo "Android 1.6.1: original APK signer differs; reinstall is required unless its original signing key is recovered." >> "$GITHUB_STEP_SUMMARY"
             fi
           done
 
