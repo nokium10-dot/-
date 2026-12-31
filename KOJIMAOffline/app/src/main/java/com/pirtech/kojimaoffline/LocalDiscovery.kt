@@ -33,7 +33,8 @@ class LocalDiscovery(private val context: Context) {
             val ssdp = async { discoverSsdp() }
             val mdns = async { discoverMdns() }
             val onvif = async { OnvifDiscovery().discover() }
-            (ssdp.await() + mdns.await() + onvif.await()).forEach { device ->
+            val tuya = async { TuyaLanDiscovery().discover() }
+            (ssdp.await() + mdns.await() + onvif.await() + tuya.await()).forEach { device ->
                 val key = device.ip.ifBlank { device.name }
                 found[key] = device
             }
@@ -133,6 +134,7 @@ class LocalDiscovery(private val context: Context) {
     }
 
     private fun classify(value: String): String {
+        KojimaProfiles.classify(value)?.let { return it }
         val s = value.lowercase()
         return when {
             "light" in s || "bulb" in s || "lamp" in s || "hue" in s -> "Освещение / умная лампа"
