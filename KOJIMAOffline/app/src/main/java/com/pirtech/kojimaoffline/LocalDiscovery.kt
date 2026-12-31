@@ -33,11 +33,21 @@ class LocalDiscovery(private val context: Context) {
             val ssdp = async { discoverSsdp() }
             val mdns = async { discoverMdns() }
             val onvif = async { OnvifDiscovery().discover() }
-            val tuya = async { TuyaLanDiscovery().discover() }
+            val tuya = async { TuyaLanDiscovery(context).discover() }
             val yeelight = async { YeelightDiscovery().discover() }
             (ssdp.await() + mdns.await() + onvif.await() + tuya.await() + yeelight.await()).forEach { device ->
                 val key = device.ip.ifBlank { device.name }
-                found[key] = device
+                found.merge(key, device) { old, newer ->
+                    val oldGeneric = old.kind.contains("IoT") || old.kind.contains("сетев")
+                    val newSpecific = !newer.kind.contains("IoT") && !newer.kind.contains("сетев")
+                    FoundDevice(
+                        ip = old.ip,
+                        name = if (old.name.startsWith("Устройство ")) newer.name else old.name,
+                        kind = if (oldGeneric && newSpecific) newer.kind else old.kind,
+                        ports = (old.ports + newer.ports).distinct().sorted(),
+                        detail = listOf(old.detail, newer.detail).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                    )
+                }
             }
         } catch (_: Exception) {
             // Discovery is best-effort; ordinary subnet scan still runs.
