@@ -137,6 +137,7 @@ fun KojimaApp() {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
                         items(shown, key = { it.ip }) { device ->
                             var controlStatus by remember(device.ip) { mutableStateOf("") }
+                            var showCameraViewer by remember(device.ip) { mutableStateOf(false) }
                             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -155,6 +156,23 @@ fun KojimaApp() {
                                             Text(device.kind, color = Muted, fontSize = 12.sp)
                                             Text("IP ${device.ip}  ·  Порты: ${device.ports.joinToString()}", color = Color(0xFF6F8299), fontSize = 10.sp)
                                         }
+                                    }
+                                    if (device.kind.contains("Камера") || 554 in device.ports || 3702 in device.ports) {
+                                        Spacer(Modifier.height(10.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(onClick = { showCameraViewer = true }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bg)) {
+                                                Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(5.dp)); Text("Просмотр камеры")
+                                            }
+                                            if (80 in device.ports || 443 in device.ports || 8080 in device.ports) {
+                                                OutlinedButton(onClick = {
+                                                    val scheme = if (443 in device.ports) "https" else "http"
+                                                    val port = if (8080 in device.ports) 8080 else if (443 in device.ports) 443 else 80
+                                                    val uri = android.net.Uri.parse("$scheme://${device.ip}:$port")
+                                                    try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) } catch (_: Exception) { controlStatus = "Не удалось открыть веб-панель" }
+                                                }) { Text("Веб-панель") }
+                                            }
+                                        }
+                                        if (showCameraViewer) CameraViewerDialog(ip = device.ip, onDismiss = { showCameraViewer = false })
                                     }
                                     if (55443 in device.ports && device.kind.contains("Лампа")) {
                                         Spacer(Modifier.height(10.dp))
