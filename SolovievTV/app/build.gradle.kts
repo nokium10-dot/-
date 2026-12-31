@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "tv.soloviev.live"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "tv.soloviev.live"
         minSdk = 26
-        targetSdk = 28
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
     }
@@ -21,9 +21,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildTypes {
-        release {
-            isMinifyEnabled = false
-        }
+        release { isMinifyEnabled = false }
     }
 }
 
