@@ -62,6 +62,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -179,6 +181,7 @@ private fun ConverterApp(
     var pendingDirectPath by remember { mutableStateOf<String?>(null) }
     var pendingDirectLabel by remember { mutableStateOf<String?>(null) }
     var pendingVkUrl by remember { mutableStateOf<String?>(null) }
+    var pendingVkFormat by remember { mutableStateOf("avi") }
     var progressPercent by remember { mutableIntStateOf(0) }
     var progressDone by remember { mutableIntStateOf(0) }
     var progressTotal by remember { mutableIntStateOf(0) }
@@ -215,6 +218,7 @@ private fun ConverterApp(
     // ACTION_OPEN_DOCUMENT via OpenMultipleDocuments opens the Android system DocumentsUI / Files picker (multi-select).
     val filesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".m4a", "M4A") }
     val mp4FilesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".mp4", "MP4") }
+    val aviFilesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".avi", "AVI") }
     val sourceFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -311,9 +315,14 @@ private fun ConverterApp(
         else Toast.makeText(context, "Нужно разрешение на запись в общую папку Download на этой версии Android.", Toast.LENGTH_LONG).show()
     }
 
-    fun enqueueVkDownload(url: String) {
+    fun enqueueVkDownload(url: String, format: String) {
         val request = OneTimeWorkRequestBuilder<VKDownloadWorker>()
-            .setInputData(workDataOf(VKDownloadWorker.KEY_URL to url))
+            .setInputData(
+                workDataOf(
+                    VKDownloadWorker.KEY_URL to url,
+                    VKDownloadWorker.KEY_FORMAT to format
+                )
+            )
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             VKDownloadWorker.UNIQUE_WORK,
@@ -326,22 +335,25 @@ private fun ConverterApp(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         val url = pendingVkUrl
+        val format = pendingVkFormat
         pendingVkUrl = null
         if (granted && !url.isNullOrBlank()) {
-            enqueueVkDownload(url)
+            enqueueVkDownload(url, format)
         } else if (!granted) {
-            Toast.makeText(context, "Для сохранения AVI в общую папку Download нужно разрешение на запись.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Для сохранения видео в общую папку Download нужно разрешение на запись.", Toast.LENGTH_LONG).show()
         }
     }
 
-    fun requestVkDownload(url: String) {
+    fun requestVkDownload(url: String, format: String) {
+        val safeFormat = if (format.equals("mp4", true)) "mp4" else "avi"
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
             pendingVkUrl = url
+            pendingVkFormat = safeFormat
             legacyVkPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else {
-            enqueueVkDownload(url)
+            enqueueVkDownload(url, safeFormat)
         }
     }
 
@@ -425,7 +437,9 @@ private fun ConverterApp(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF171426), Color(0xFF101724), Color(0xFF1A1428))))) {
+    val screenBackdrop = rememberLayerBackdrop()
+    Box(Modifier.fillMaxSize()) {
+      Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF171426), Color(0xFF101724), Color(0xFF1A1428)))).layerBackdrop(screenBackdrop)) {
         Box(Modifier.align(Alignment.TopEnd).offset(x = 100.dp, y = (-100).dp).size(300.dp).background(Brush.radialGradient(listOf(Violet.copy(alpha = .18f), Color.Transparent)), CircleShape))
         Box(Modifier.align(Alignment.BottomStart).offset(x = (-110).dp, y = 90.dp).size(260.dp).background(Brush.radialGradient(listOf(Mint.copy(alpha = .12f), Color.Transparent)), CircleShape))
         Scaffold(
@@ -453,6 +467,7 @@ private fun ConverterApp(
                                 highlightAlpha = glassAppearance.highlightAlpha,
                                 liquidMode = glassAppearance.liquidMode,
                                 refractionEnabled = glassAppearance.refractionEnabled,
+                                backdrop = screenBackdrop,
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
                             )
                             AnimatedContent(
@@ -479,7 +494,7 @@ private fun ConverterApp(
                                         onChooseBitrate = { showBitratePicker = true },
                                         onStart = {
                                             if (queue.none { it.status != "Готово" }) {
-                                                Toast.makeText(context, "Сначала добавь M4A или MP4", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, "Сначала добавь M4A, MP4 или AVI", Toast.LENGTH_SHORT).show()
                                             } else {
                                                 requestConversionStart()
                                             }
@@ -494,9 +509,17 @@ private fun ConverterApp(
                                         onConvert = { requestConversionStart() },
                                         onOpenQueue = { tab = 1 }
                                     )
+                                    2 -> AviToMp3Screen(
+                                        mp4Count = queue.count { it.name.endsWith(".avi", true) },
+                                        pendingCount = queue.count { it.name.endsWith(".avi", true) && it.status != "Готово" },
+                                        running = running,
+                                        onAdd = { aviFilesPicker.launch(arrayOf("video/*")) },
+                                        onConvert = { requestConversionStart() },
+                                        onOpenQueue = { tab = 1 }
+                                    )
                                     else -> VKDownloadScreen(
                                         workInfo = vkWorkInfo,
-                                        onStart = { url -> requestVkDownload(url) },
+                                        onStart = { url, format -> requestVkDownload(url, format) },
                                         onCancel = { WorkManager.getInstance(context).cancelUniqueWork(VKDownloadWorker.UNIQUE_WORK) }
                                     )
                                 }
@@ -537,6 +560,7 @@ private fun ConverterApp(
             highlightAlpha = glassAppearance.highlightAlpha,
             liquidMode = glassAppearance.liquidMode,
             refractionEnabled = glassAppearance.refractionEnabled,
+                                backdrop = screenBackdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 14.dp)
@@ -554,6 +578,8 @@ private fun ConverterApp(
                 showBitratePicker = false
             }
         )
+      }
+      LiquidMagnifierOverlay(backdrop = screenBackdrop)
     }
     if (showClear) AlertDialog(
         onDismissRequest = { showClear = false },
@@ -689,7 +715,7 @@ private fun HomeScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("AUDIO WORKSPACE  ·  EXPRESSIVE", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                    Text("M4A / MP4  →  MP3", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp)
+                    Text("M4A / MP4 / AVI  →  MP3", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp)
                     Text("Извлечение и конвертация аудио", color = Muted, fontSize = 12.sp)
                 }
                 Box(Modifier.size(58.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF6754A8), Color(0xFF314B69)))), contentAlignment = Alignment.Center) {
