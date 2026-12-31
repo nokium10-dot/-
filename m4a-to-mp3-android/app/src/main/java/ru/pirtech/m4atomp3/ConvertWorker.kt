@@ -106,23 +106,31 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                         activeNames[item.id] = item.name
                         fractions[item.id] = 0f
                         QueueStore.updateItem(applicationContext, item.id) {
-                            it.copy(status = "Конвертируется", output = "")
+                            it.copy(status = "Конвертируется", output = "", progress = 0)
                         }
                         publishProgress()
                         updateNotification("Конвертация · " + activeNames.size + " активных задач")
 
+                        var lastItemProgress = -1
                         try {
                             val saved = convertOne(item, bitrate, outputUri) { fraction ->
+                                val safeProgress = (fraction * 100f).toInt().coerceIn(0, 99)
                                 fractions[item.id] = fraction.coerceIn(0f, 0.995f)
+                                if (safeProgress != lastItemProgress) {
+                                    lastItemProgress = safeProgress
+                                    QueueStore.updateItem(applicationContext, item.id) {
+                                        it.copy(progress = safeProgress)
+                                    }
+                                }
                                 publishProgress()
                             }
                             QueueStore.updateItem(applicationContext, item.id) {
-                                it.copy(status = "Готово", output = saved)
+                                it.copy(status = "Готово", output = saved, progress = 100)
                             }
                             deleteImportedSourceIfOwned(item)
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             QueueStore.updateItem(applicationContext, item.id) {
-                                if (it.status == "Конвертируется") it.copy(status = "В очереди", output = "") else it
+                                if (it.status == "Конвертируется") it.copy(status = "В очереди", output = "", progress = 0) else it
                             }
                             throw cancelled
                         } catch (error: Exception) {

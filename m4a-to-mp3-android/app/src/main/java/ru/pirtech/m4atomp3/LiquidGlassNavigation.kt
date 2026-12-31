@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Movie
@@ -66,8 +67,8 @@ internal fun LiquidGlassNavigationBar(
     modifier: Modifier = Modifier
 ) {
     AnimatedGlassTabs(
-        labels = listOf("Конвертер", "Очередь", "Настройки"),
-        icons = listOf(Icons.Default.AudioFile, Icons.Default.LibraryMusic, Icons.Default.Tune),
+        labels = listOf("Конвертер", "Очередь", "Готовые", "Настройки"),
+        icons = listOf(Icons.Default.AudioFile, Icons.Default.LibraryMusic, Icons.Default.DoneAll, Icons.Default.Tune),
         accents = listOf(Color(0xFFB8A7FF), Color(0xFFFFB5D2), Color(0xFF8FE5D5)),
         selectedIndex = selectedIndex,
         onSelect = onSelect,
@@ -77,10 +78,11 @@ internal fun LiquidGlassNavigationBar(
         liquidMode = liquidMode,
         refractionEnabled = refractionEnabled,
         backdrop = backdrop,
-        height = 68.dp,
+        height = 62.dp,
         cornerRadius = 27.dp,
-        iconSize = 20.dp,
+        iconSize = 23.dp,
         labelSize = 9.sp,
+        displayLabels = false,
         holdToSelect = true,
         modifier = modifier
     )
@@ -99,8 +101,8 @@ internal fun LiquidGlassModeTabs(
     modifier: Modifier = Modifier
 ) {
     AnimatedGlassTabs(
-        labels = listOf("M4A", "MP4", "AVI", "Скачивание"),
-        icons = listOf(Icons.Default.AudioFile, Icons.Default.Movie, Icons.Default.Movie, Icons.Default.Link),
+        labels = listOf("M4A", "Видео", "VK"),
+        icons = listOf(Icons.Default.AudioFile, Icons.Default.Movie, Icons.Default.Link),
         accents = listOf(Color(0xFFB8A7FF), Color(0xFF8FE5D5), Color(0xFFFFB5D2), Color(0xFF8FE5D5)),
         selectedIndex = selectedIndex,
         onSelect = onSelect,
@@ -112,8 +114,8 @@ internal fun LiquidGlassModeTabs(
         backdrop = backdrop,
         height = 55.dp,
         cornerRadius = 23.dp,
-        iconSize = 17.dp,
-        labelSize = 11.sp,
+        iconSize = 18.dp,
+        labelSize = 10.sp,
         modifier = modifier
     )
 }
@@ -135,6 +137,7 @@ private fun AnimatedGlassTabs(
     cornerRadius: Dp,
     iconSize: Dp,
     labelSize: androidx.compose.ui.unit.TextUnit,
+    displayLabels: Boolean = true,
     holdToSelect: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -234,7 +237,7 @@ private fun AnimatedGlassTabs(
 
         Row(
             Modifier.fillMaxWidth().fillMaxHeight(),
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             labels.forEachIndexed { index, label ->
@@ -259,7 +262,7 @@ private fun AnimatedGlassTabs(
                             scaleX = itemScale
                             scaleY = itemScale
                         }
-                        .padding(horizontal = 2.dp, vertical = 3.dp),
+                        .padding(horizontal = 3.dp, vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -269,12 +272,14 @@ private fun AnimatedGlassTabs(
                         tint = if (selected) accent else Color(0xFFB7B6C7),
                         modifier = Modifier.size(iconSize)
                     )
-                    Text(
-                        text = label,
-                        color = if (selected) Color.White else Color(0xFFB7B6C7),
-                        fontSize = labelSize,
-                        maxLines = 1
-                    )
+                    if (displayLabels) {
+                        Text(
+                            text = label,
+                            color = if (selected) Color.White else Color(0xFFB7B6C7),
+                            fontSize = labelSize,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

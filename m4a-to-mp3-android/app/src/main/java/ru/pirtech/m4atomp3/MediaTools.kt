@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
@@ -56,97 +57,78 @@ private val MediaViolet = Color(0xFFB8A7FF)
 private val MediaMuted = Color(0xFFAAA9BE)
 
 @Composable
-internal fun Mp4ToMp3Screen(
-    mp4Count: Int, pendingCount: Int, running: Boolean,
-    onAdd: () -> Unit, onConvert: () -> Unit, onOpenQueue: () -> Unit
-) {
-    VideoToMp3Screen("MP4", mp4Count, pendingCount, running, onAdd, onConvert, onOpenQueue)
-}
-
-@Composable
-internal fun AviToMp3Screen(
-    mp4Count: Int, pendingCount: Int, running: Boolean,
-    onAdd: () -> Unit, onConvert: () -> Unit, onOpenQueue: () -> Unit
-) {
-    VideoToMp3Screen("AVI", mp4Count, pendingCount, running, onAdd, onConvert, onOpenQueue)
-}
-
-@Composable
-private fun VideoToMp3Screen(
-    format: String,
-    mp4Count: Int,
+internal fun VideoToMp3Screen(
+    videoCount: Int,
     pendingCount: Int,
     running: Boolean,
+    progressPercent: Int,
     onAdd: () -> Unit,
     onConvert: () -> Unit,
     onOpenQueue: () -> Unit
 ) {
+    val safeProgress = progressPercent.coerceIn(0, 100)
+    val animatedProgress by animateFloatAsState(
+        targetValue = safeProgress / 100f,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 90f),
+        label = "videoToMp3Progress"
+    )
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("VIDEO AUDIO EXTRACTOR", color = MediaAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-            Text(format + " → MP3", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Извлекай аудиодорожку из видео без повторной обработки самого видео.", color = MediaMuted, fontSize = 12.sp)
+            Text("MP4 / AVI → MP3", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Формат каждого выбранного файла определяется автоматически.", color = MediaMuted, fontSize = 12.sp)
         }
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xCC29243F)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCC29243F)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(19.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(50.dp).clip(RoundedCornerShape(17.dp)).background(MediaViolet.copy(alpha = 0.17f)),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    Box(Modifier.size(50.dp).clip(RoundedCornerShape(17.dp)).background(MediaViolet.copy(alpha = 0.17f)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.VideoFile, null, tint = MediaViolet, modifier = Modifier.size(28.dp))
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(format + " в очереди", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Text(mp4Count.toString() + " видео · " + pendingCount + " ожидают", color = MediaMuted, fontSize = 11.sp)
+                        Text("Видео в общей очереди", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("$videoCount файлов · $pendingCount ожидают", color = MediaMuted, fontSize = 11.sp)
                     }
                 }
-                Text(
-                    "Извлекается первая доступная аудиодорожка. Видео и исходный файл остаются без изменений.",
-                    color = MediaMuted,
-                    fontSize = 11.sp
-                )
-                Button(
-                    onClick = onAdd,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(19.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MediaViolet, contentColor = Color(0xFF10101B))
-                ) {
-                    Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(19.dp))
-                    Text("  Выбрать " + format, fontWeight = FontWeight.Bold)
+                Text("Можно выбрать MP4 и AVI одновременно. Приложение определит контейнер автоматически, извлечёт аудиодорожку и сохранит MP3.", color = MediaMuted, fontSize = 11.sp)
+                if (running) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("ИЗВЛЕЧЕНИЕ АУДИО", color = MediaMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Text("$safeProgress%", color = MediaAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    LinearWavyProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier.fillMaxWidth().height(27.dp),
+                        color = MediaAccent,
+                        trackColor = Color.White.copy(alpha = 0.12f),
+                        wavelength = 28.dp
+                    )
                 }
-                Button(
-                    onClick = onConvert,
-                    enabled = pendingCount > 0 && !running,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(19.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MediaAccent, contentColor = Color(0xFF10101B))
-                ) {
+                Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(19.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MediaViolet, contentColor = Color(0xFF10101B))) {
+                    Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(19.dp))
+                    Text("  Выбрать MP4 / AVI", fontWeight = FontWeight.Bold)
+                }
+                Button(onClick = onConvert, enabled = pendingCount > 0 && !running,
+                    modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(19.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MediaAccent, contentColor = Color(0xFF10101B))) {
                     Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(20.dp))
-                    Text(if (running) "  Конвертация выполняется" else "  Извлечь аудио в MP3", fontWeight = FontWeight.Bold)
+                    Text(if (running) "  Обработка выполняется" else "  Извлечь аудио в MP3", fontWeight = FontWeight.Bold)
                 }
                 TextButton(onClick = onOpenQueue, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Text("Открыть общую очередь", color = MediaViolet, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        Card(
-            shape = RoundedCornerShape(23.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xB91C2030)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Card(shape = RoundedCornerShape(23.dp), colors = CardDefaults.cardColors(containerColor = Color(0xB91C2030)), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Speed, null, tint = MediaAccent)
+                Icon(Icons.Default.AutoAwesome, null, tint = MediaAccent)
                 Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Пакетная обработка", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("Можно выбрать сразу несколько видео. Общая очередь и сохранение в прежнюю папку MP3.", color = MediaMuted, fontSize = 11.sp)
+                    Text("Один конвертер для двух форматов", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("MP4 и AVI обрабатываются одинаково: видео не перекодируется, исходник остаётся нетронутым.", color = MediaMuted, fontSize = 11.sp)
                 }
             }
         }

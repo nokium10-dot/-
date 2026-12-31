@@ -188,6 +188,15 @@ private fun ConverterApp(
     var progressEtaMs by remember { mutableStateOf(-1L) }
     var progressParallelism by remember { mutableIntStateOf(0) }
     var progressCurrent by remember { mutableStateOf("") }
+    var previewItem by remember { mutableStateOf<AudioItem?>(null) }
+    var appTheme by remember { mutableStateOf(ConverterAppThemeStore.load(context)) }
+    var allFilesAccessGranted by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager())
+    }
+    fun updateAppTheme(next: ConverterAppTheme) {
+        appTheme = next
+        ConverterAppThemeStore.save(context, next)
+    }
     val workInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ConvertWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
     val running = workInfos.any { !it.state.isFinished }
     val vkWorkInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(VKDownloadWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
@@ -199,7 +208,13 @@ private fun ConverterApp(
         uris.forEach { uri ->
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val name = queryName(context, uri)
-            if (name.endsWith(requiredExtension, true)) {
+            val extension = "." + name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
+            val accepted = when (requiredExtension) {
+                "video" -> extension in setOf(".mp4", ".avi")
+                "*" -> extension in setOf(".m4a", ".mp4", ".avi")
+                else -> name.endsWith(requiredExtension, true)
+            }
+            if (accepted) {
                 val item = AudioItem(UUID.randomUUID().toString(), uri.toString(), name, querySize(context, uri))
                 if (QueueStore.addItem(context, item)) {
                     queue.add(item)
@@ -210,21 +225,26 @@ private fun ConverterApp(
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         Toast.makeText(
             context,
-            if (count > 0) "Добавлено файлов: " + count else "Новых " + mediaLabel + " не найдено",
+            if (count > 0) "Добавлено файлов: " + count else "Поддерживаемые файлы не найдены: " + mediaLabel,
             Toast.LENGTH_SHORT
         ).show()
     }
 
-    // ACTION_OPEN_DOCUMENT via OpenMultipleDocuments opens the Android system DocumentsUI / Files picker (multi-select).
-    val filesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".m4a", "M4A") }
-    val mp4FilesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".mp4", "MP4") }
-    val aviFilesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".avi", "AVI") }
+    val filesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        if (it.isNotEmpty()) addFiles(it, ".m4a", "M4A")
+    }
+    val videoFilesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        if (it.isNotEmpty()) addFiles(it, "video", "MP4 / AVI")
+    }
+    val allMediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        if (it.isNotEmpty()) addFiles(it, "*", "M4A / MP4 / AVI")
+    }
     val sourceFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             scope.launch {
-                val found = withContext(Dispatchers.IO) { scanM4a(context, uri) }
-                addFiles(found)
+                val found = withContext(Dispatchers.IO) { scanSupportedMedia(context, uri) }
+                addFiles(found, "*", "M4A / MP4 / AVI")
             }
         }
     }
@@ -255,6 +275,10 @@ private fun ConverterApp(
             Toast.makeText(context, "Доступ включён. MP3 будут сохраняться в " + (label ?: path), Toast.LENGTH_LONG).show()
         } else if (path != null) {
             Toast.makeText(context, "Полный доступ к файлам не выдан. Место сохранения не изменено.", Toast.LENGTH_LONG).show()
+        }
+        allFilesAccessGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+        if (path == null) {
+            Toast.makeText(context, if (allFilesAccessGranted) "Доступ к файлам включён." else "Доступ не выдан. Его можно включить позже в настройках.", Toast.LENGTH_LONG).show()
         }
         pendingDirectPath = null
         pendingDirectLabel = null
@@ -369,6 +393,17 @@ private fun ConverterApp(
     }
 
     LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            val prompts = context.getSharedPreferences("converter_permission_prompts", android.content.Context.MODE_PRIVATE)
+            if (!prompts.getBoolean("all_files_prompted_v164", false)) {
+                prompts.edit().putBoolean("all_files_prompted_v164", true).apply()
+                delay(450)
+                showAllFilesExplanation = true
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
         val progressPrefs = context.getSharedPreferences("m4a_conversion_progress", android.content.Context.MODE_PRIVATE)
         while (true) {
             val fresh = QueueStore.read(context)
@@ -403,10 +438,11 @@ private fun ConverterApp(
                 val displayName = withContext(Dispatchers.IO) { queryName(context, uri) }
                 val isM4a = M4aFilePolicy.isM4aFileName(displayName) &&
                     M4aFilePolicy.acceptsMimeType(incoming.type)
-                val isMp4 = Mp4FilePolicy.isMp4FileName(displayName) &&
-                    Mp4FilePolicy.acceptsMimeType(incoming.type)
-                if (!isM4a && !isMp4) {
-                    Toast.makeText(context, "Поддерживаются только M4A и MP4.", Toast.LENGTH_LONG).show()
+                val isVideo = (Mp4FilePolicy.isMp4FileName(displayName) || displayName.endsWith(".avi", true)) &&
+                    (incoming.type.isNullOrBlank() || incoming.type.startsWith("video/", ignoreCase = true) ||
+                        incoming.type.equals("application/octet-stream", true))
+                if (!isM4a && !isVideo) {
+                    Toast.makeText(context, "Поддерживаются M4A, MP4 и AVI.", Toast.LENGTH_LONG).show()
                 } else {
                     val importedFile = withContext(Dispatchers.IO) {
                         copyIncomingMedia(context, uri, displayName)
@@ -421,7 +457,7 @@ private fun ConverterApp(
                         queue.add(importedItem)
                     }
                     tab = 0
-                    toolTab = if (isMp4) 1 else 0
+                    toolTab = if (isVideo) 1 else 0
                     enqueueConversion()
                     Toast.makeText(context, "Извлекаю аудио в MP3: " + displayName, Toast.LENGTH_LONG).show()
                 }
@@ -439,8 +475,8 @@ private fun ConverterApp(
 
     val screenBackdrop = rememberLayerBackdrop()
     Box(Modifier.fillMaxSize()) {
-      Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF171426), Color(0xFF101724), Color(0xFF1A1428)))).layerBackdrop(screenBackdrop)) {
-        Box(Modifier.align(Alignment.TopEnd).offset(x = 100.dp, y = (-100).dp).size(300.dp).background(Brush.radialGradient(listOf(Violet.copy(alpha = .18f), Color.Transparent)), CircleShape))
+      Box(Modifier.fillMaxSize().background(Brush.linearGradient(appTheme.backgroundColors)).layerBackdrop(screenBackdrop)) {
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 100.dp, y = (-100).dp).size(300.dp).background(Brush.radialGradient(listOf(appTheme.glowColor.copy(alpha = .20f), Color.Transparent)), CircleShape))
         Box(Modifier.align(Alignment.BottomStart).offset(x = (-110).dp, y = 90.dp).size(260.dp).background(Brush.radialGradient(listOf(Mint.copy(alpha = .12f), Color.Transparent)), CircleShape))
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -491,19 +527,14 @@ AnimatedContent(
                                         },
                                         onStop = { WorkManager.getInstance(context).cancelUniqueWork(ConvertWorker.UNIQUE_WORK) }
                                     )
-                                    1 -> Mp4ToMp3Screen(
-                                        mp4Count = queue.count { it.name.endsWith(".mp4", true) },
-                                        pendingCount = queue.count { it.name.endsWith(".mp4", true) && it.status != "Готово" },
+                                    1 -> VideoToMp3Screen(
+                                        videoCount = queue.count { it.name.endsWith(".mp4", true) || it.name.endsWith(".avi", true) },
+                                        pendingCount = queue.count {
+                                            (it.name.endsWith(".mp4", true) || it.name.endsWith(".avi", true)) && it.status != "Готово"
+                                        },
                                         running = running,
-                                        onAdd = { mp4FilesPicker.launch(arrayOf("video/mp4")) },
-                                        onConvert = { requestConversionStart() },
-                                        onOpenQueue = { tab = 1 }
-                                    )
-                                    2 -> AviToMp3Screen(
-                                        mp4Count = queue.count { it.name.endsWith(".avi", true) },
-                                        pendingCount = queue.count { it.name.endsWith(".avi", true) && it.status != "Готово" },
-                                        running = running,
-                                        onAdd = { aviFilesPicker.launch(arrayOf("video/*")) },
+                                        progressPercent = progressPercent,
+                                        onAdd = { videoFilesPicker.launch(arrayOf("video/*")) },
                                         onConvert = { requestConversionStart() },
                                         onOpenQueue = { tab = 1 }
                                     )
@@ -516,7 +547,7 @@ AnimatedContent(
                             }
                         }
                         1 -> QueueScreen(
-                            queue, running,
+                            queue.filter { it.status != "Готово" }, running,
                             onRemove = { item ->
                                 QueueStore.removeItem(context, item.id)
                                 deletePrivateImportedSource(context, item)
@@ -524,7 +555,16 @@ AnimatedContent(
                             },
                             onClear = { showClear = true },
                             onStart = { requestConversionStart() },
-                            onAdd = { filesPicker.launch(arrayOf("audio/*")) }
+                            onAdd = { allMediaPicker.launch(arrayOf("*/*")) }
+                        )
+                        2 -> ReadyScreen(
+                            items = queue.filter { it.status == "Готово" },
+                            onOpenFolder = { item -> openOutputFolder(context, item.output) },
+                            onPlay = { item -> previewItem = item },
+                            onRemove = { item ->
+                                QueueStore.removeItem(context, item.id)
+                                queue.removeAll { it.id == item.id }
+                            }
                         )
                         else -> SettingsScreen(
                             outputName = outputName,
@@ -536,7 +576,17 @@ AnimatedContent(
                                 QueueStore.setOutputUri(context, null)
                             },
                             glassAppearance = glassAppearance,
-                            onGlassAppearanceChange = ::updateGlassAppearance
+                            onGlassAppearanceChange = ::updateGlassAppearance,
+                            appTheme = appTheme,
+                            onAppThemeChange = ::updateAppTheme,
+                            allFilesAccessGranted = allFilesAccessGranted,
+                            onRequestStorageAccess = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+                                    showAllFilesExplanation = true
+                                } else {
+                                    Toast.makeText(context, "Доступ к файлам уже включён или не требуется на этой версии Android.", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         )
                     }
                 }
@@ -575,6 +625,9 @@ AnimatedContent(
               .navigationBarsPadding()
               .padding(bottom = 8.dp)
       )
+      previewItem?.let { item ->
+          AudioPreviewDialog(item = item, onDismiss = { previewItem = null })
+      }
       BitratePickerOverlay(
           visible = showBitratePicker,
           selected = bitrate,
@@ -594,9 +647,11 @@ AnimatedContent(
         confirmButton = {
             ExpressiveTextButton("Очистить", Pink) {
                 if (!running) {
-                    queue.toList().forEach { deletePrivateImportedSource(context, it) }
-                    QueueStore.clear(context)
-                    queue.clear()
+                    queue.filter { it.status != "Готово" }.toList().forEach { item ->
+                        deletePrivateImportedSource(context, item)
+                        QueueStore.removeItem(context, item.id)
+                    }
+                    queue.removeAll { it.status != "Готово" }
                 }
                 showClear = false
             }
@@ -1189,6 +1244,16 @@ private fun QueueRow(item: AudioItem, canRemove: Boolean, onRemove: () -> Unit) 
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(item.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(formatSize(item.size) + " · " + item.status, color = tint, fontSize = 11.sp)
+                if (item.status == "Конвертируется" || item.progress in 1..99) {
+                    LinearWavyProgressIndicator(
+                        progress = { item.progress.coerceIn(0, 100) / 100f },
+                        modifier = Modifier.fillMaxWidth().height(13.dp),
+                        color = Violet,
+                        trackColor = Color.White.copy(alpha = 0.10f),
+                        wavelength = 18.dp
+                    )
+                    Text(item.progress.coerceIn(0, 100).toString() + "%", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
                 if (item.output.isNotBlank()) Text(item.output, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconActionButton(Icons.Default.Delete, "Удалить", Muted, onRemove, enabled = canRemove, size = 40.dp, iconSize = 18.dp)
@@ -1203,11 +1268,17 @@ private fun SettingsScreen(
     onOutput: () -> Unit,
     onResetOutput: () -> Unit,
     glassAppearance: GlassAppearance,
-    onGlassAppearanceChange: (GlassAppearance) -> Unit
+    onGlassAppearanceChange: (GlassAppearance) -> Unit,
+    appTheme: ConverterAppTheme,
+    onAppThemeChange: (ConverterAppTheme) -> Unit,
+    allFilesAccessGranted: Boolean,
+    onRequestStorageAccess: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("Настройки", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
-        Text("Папка, обновления и внешний вид приложения", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+        Text("Папка, темы и внешний вид приложения", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+        AppThemeSettings(theme = appTheme, onThemeChange = onAppThemeChange)
+        Spacer(Modifier.height(14.dp))
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1223,6 +1294,29 @@ private fun SettingsScreen(
                 Text("По умолчанию: общая папка Download/Конвертер м4а в мп3 во внутренней памяти телефона.", color = Muted, fontSize = 11.sp)
             }
         }
+        Spacer(Modifier.height(12.dp))
+        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.FolderOpen, null, tint = Mint)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text("Доступ к файлам", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (allFilesAccessGranted) "Доступ включён · Download доступен"
+                            else "Нужен для прямого сохранения в Download и выбранные папки",
+                            color = Muted,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Icon(if (allFilesAccessGranted) Icons.Default.CheckCircle else Icons.Default.Lock, null,
+                        tint = if (allFilesAccessGranted) Mint else Pink)
+                }
+                ExpressiveButton(
+                    if (allFilesAccessGranted) "Проверить доступ" else "Разрешить доступ",
+                    Icons.Default.FolderOpen, Mint, Modifier.fillMaxWidth(), onRequestStorageAccess, outlined = true
+                )
+            }
+        }
         Spacer(Modifier.height(15.dp))
         GlassAppearanceSettings(
             appearance = glassAppearance,
@@ -1234,7 +1328,7 @@ private fun SettingsScreen(
         Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xC31F2033)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("О приложении", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("Конвертер медиа · 1.6.3", color = Violet, fontSize = 13.sp)
+                Text("Конвертер медиа · 1.6.4", color = Violet, fontSize = 13.sp)
                 Text("Локальная пакетная конвертация M4A и MP4, загрузка VK в AVI, очередь задач и встроенное обновление приложения.", color = Muted, fontSize = 11.sp)
             }
         }
@@ -1242,7 +1336,15 @@ private fun SettingsScreen(
     }
 }
 
-internal data class AudioItem(val id: String, val uri: String, val name: String, val size: Long, val status: String = "В очереди", val output: String = "")
+internal data class AudioItem(
+    val id: String,
+    val uri: String,
+    val name: String,
+    val size: Long,
+    val status: String = "В очереди",
+    val output: String = "",
+    val progress: Int = 0
+)
 
 internal object QueueStore {
     private const val PREFS = "converter_state"
@@ -1256,7 +1358,11 @@ internal object QueueStore {
             val array = org.json.JSONArray(raw)
             (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
-                AudioItem(o.getString("id"), o.getString("uri"), o.getString("name"), o.optLong("size"), o.optString("status", "В очереди"), o.optString("output"))
+                AudioItem(
+                    o.getString("id"), o.getString("uri"), o.getString("name"),
+                    o.optLong("size"), o.optString("status", "В очереди"),
+                    o.optString("output"), o.optInt("progress", if (o.optString("status") == "Готово") 100 else 0)
+                )
             }
         }.getOrDefault(emptyList())
     }
@@ -1282,7 +1388,9 @@ internal object QueueStore {
     @Synchronized
     private fun write(context: android.content.Context, items: List<AudioItem>) {
         val array = org.json.JSONArray()
-        items.forEach { item -> array.put(org.json.JSONObject().put("id", item.id).put("uri", item.uri).put("name", item.name).put("size", item.size).put("status", item.status).put("output", item.output)) }
+        items.forEach { item -> array.put(org.json.JSONObject().put("id", item.id).put("uri", item.uri).put("name", item.name)
+            .put("size", item.size).put("status", item.status).put("output", item.output)
+            .put("progress", item.progress.coerceIn(0, 100))) }
         prefs(context).edit().putString(KEY_QUEUE, array.toString()).apply()
     }
     @Synchronized
@@ -1354,9 +1462,10 @@ private fun queryName(context: android.content.Context, uri: Uri): String {
 private fun querySize(context: android.content.Context, uri: Uri): Long = runCatching {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L } ?: 0L
 }.getOrDefault(0L)
-private fun scanM4a(context: android.content.Context, treeUri: Uri): List<Uri> {
+private fun scanSupportedMedia(context: android.content.Context, treeUri: Uri): List<Uri> {
     val result = mutableListOf<Uri>()
     val root = runCatching { DocumentFile.fromTreeUri(context, treeUri) }.getOrNull() ?: return result
+    val supported = setOf(".m4a", ".mp4", ".avi")
     val folders = java.util.ArrayDeque<DocumentFile>()
     folders.addLast(root)
     while (folders.isNotEmpty()) {
@@ -1365,7 +1474,7 @@ private fun scanM4a(context: android.content.Context, treeUri: Uri): List<Uri> {
         children.forEach { file ->
             when {
                 file.isDirectory -> folders.addLast(file)
-                file.isFile && file.name?.endsWith(".m4a", true) == true -> result.add(file.uri)
+                file.isFile && file.name?.let { name -> supported.any { name.endsWith(it, true) } } == true -> result.add(file.uri)
             }
         }
     }
