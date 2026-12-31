@@ -57,6 +57,23 @@ private val MediaMuted = Color(0xFFAAA9BE)
 
 @Composable
 internal fun Mp4ToMp3Screen(
+    mp4Count: Int, pendingCount: Int, running: Boolean,
+    onAdd: () -> Unit, onConvert: () -> Unit, onOpenQueue: () -> Unit
+) {
+    VideoToMp3Screen("MP4", mp4Count, pendingCount, running, onAdd, onConvert, onOpenQueue)
+}
+
+@Composable
+internal fun AviToMp3Screen(
+    mp4Count: Int, pendingCount: Int, running: Boolean,
+    onAdd: () -> Unit, onConvert: () -> Unit, onOpenQueue: () -> Unit
+) {
+    VideoToMp3Screen("AVI", mp4Count, pendingCount, running, onAdd, onConvert, onOpenQueue)
+}
+
+@Composable
+private fun VideoToMp3Screen(
+    format: String,
     mp4Count: Int,
     pendingCount: Int,
     running: Boolean,
@@ -70,7 +87,7 @@ internal fun Mp4ToMp3Screen(
     ) {
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("VIDEO AUDIO EXTRACTOR", color = MediaAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-            Text("MP4 → MP3", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+            Text(format + " → MP3", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
             Text("Извлекай аудиодорожку из видео без повторной обработки самого видео.", color = MediaMuted, fontSize = 12.sp)
         }
         Card(
@@ -87,7 +104,7 @@ internal fun Mp4ToMp3Screen(
                         Icon(Icons.Default.VideoFile, null, tint = MediaViolet, modifier = Modifier.size(28.dp))
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("MP4 в очереди", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(format + " в очереди", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         Text(mp4Count.toString() + " видео · " + pendingCount + " ожидают", color = MediaMuted, fontSize = 11.sp)
                     }
                 }
@@ -103,7 +120,7 @@ internal fun Mp4ToMp3Screen(
                     colors = ButtonDefaults.buttonColors(containerColor = MediaViolet, contentColor = Color(0xFF10101B))
                 ) {
                     Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(19.dp))
-                    Text("  Выбрать MP4", fontWeight = FontWeight.Bold)
+                    Text("  Выбрать " + format, fontWeight = FontWeight.Bold)
                 }
                 Button(
                     onClick = onConvert,
