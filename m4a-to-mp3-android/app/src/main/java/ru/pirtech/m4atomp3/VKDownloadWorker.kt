@@ -47,7 +47,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
-            return@withContext Result.failure(workDataOf("error" to "Нет разрешения на сохранение AVI в общей папке Download."))
+            return@withContext Result.failure(workDataOf("error" to "Нет разрешения на сохранение видео в общей папке Download."))
         }
         val sourceUrl = inputData.getString(KEY_URL)?.trim().orEmpty()
         val outputFormat = inputData.getString(KEY_FORMAT)?.lowercase()?.takeIf { it == "mp4" || it == "avi" } ?: "avi"
@@ -468,7 +468,7 @@ class VKDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWo
     private fun buildNotification(message: String, progress: Int? = null): Notification =
         NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Загрузчик VK · AVI")
+            .setContentTitle("Загрузчик VK · MP4 / AVI")
             .setContentText(message)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
