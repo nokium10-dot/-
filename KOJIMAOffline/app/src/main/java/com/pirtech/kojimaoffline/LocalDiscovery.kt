@@ -99,7 +99,7 @@ class LocalDiscovery(private val context: Context) {
     private suspend fun discoverNsdType(type: String): List<FoundDevice> {
         val manager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
         val output = java.util.concurrent.ConcurrentHashMap<String, FoundDevice>()
-        val flow = callbackFlow {
+        val flow = callbackFlow<Unit> {
             val listener = object : NsdManager.DiscoveryListener {
                 override fun onDiscoveryStarted(serviceType: String) {}
                 override fun onServiceFound(service: NsdServiceInfo) {
@@ -125,7 +125,7 @@ class LocalDiscovery(private val context: Context) {
             catch (_: Exception) { close() }
             awaitClose { try { manager.stopServiceDiscovery(listener) } catch (_: Exception) {} }
         }
-        withTimeoutOrNull(2600) { flow.collect { } }
+        withTimeoutOrNull(2600) { flow.collect { _: Unit -> } }
         // Give asynchronous resolve callbacks a short opportunity to complete.
         kotlinx.coroutines.delay(250)
         return output.values.toList()
