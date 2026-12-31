@@ -12,10 +12,10 @@ import java.net.SocketTimeoutException
 class YeelightDiscovery(private val route: WifiRoute) {
     suspend fun discover(): List<FoundDevice> = withContext(Dispatchers.IO) {
         val request = (
-            "M-SEARCH * HTTP/1.1\\r\\n" +
-            "HOST: 239.255.255.250:1982\\r\\n" +
-            "MAN: \\"ssdp:discover\\"\\r\\n" +
-            "ST: wifi_bulb\\r\\n\\r\\n"
+            "M-SEARCH * HTTP/1.1\r\n" +
+            "HOST: 239.255.255.250:1982\r\n" +
+            "MAN: \"ssdp:discover\"\r\n" +
+            "ST: wifi_bulb\r\n\r\n"
         ).toByteArray(Charsets.US_ASCII)
         val results = linkedMapOf<String, FoundDevice>()
         try {
