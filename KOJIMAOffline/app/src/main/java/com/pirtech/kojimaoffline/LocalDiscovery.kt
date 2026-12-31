@@ -32,7 +32,8 @@ class LocalDiscovery(private val context: Context) {
             lock.acquire()
             val ssdp = async { discoverSsdp() }
             val mdns = async { discoverMdns() }
-            (ssdp.await() + mdns.await()).forEach { device ->
+            val onvif = async { OnvifDiscovery().discover() }
+            (ssdp.await() + mdns.await() + onvif.await()).forEach { device ->
                 val key = device.ip.ifBlank { device.name }
                 found[key] = device
             }
