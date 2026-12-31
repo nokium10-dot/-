@@ -1,21 +1,13 @@
 package com.pirtech.kojimaoffline
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.LinkProperties
-import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.Inet4Address
 import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -27,14 +19,16 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Tuya LAN discovery used by KOJIMA Wi-Fi products.
+ * Tuya LAN discovery for KOJIMA Wi-Fi sockets, lamps and switches.
  *
- * Listens for legacy 3.1/3.3 announcements and actively requests newer
- * 3.5 devices through the documented UDP 7000 discovery broadcast.
- * This only discovers a device; local control still requires that device's
- * own localKey, ID, protocol version and supported datapoint layout.
+ * Listens on UDP 6666/6667 and actively asks 3.5 devices on UDP 7000.
+ * The 7000 request is sent from the same bound socket used to receive replies,
+ * as in the reference Tuya LAN discovery flow.
  */
-class TuyaLanDiscovery(private val context: Context) {
+class TuyaLanDiscovery(
+    private val context: android.content.Context,
+    private val route: WifiRoute
+) {
     private val udpKey: ByteArray by lazy {
         MessageDigest.getInstance("MD5")
             .digest("yGAdlopoPVldABfn".toByteArray(Charsets.US_ASCII))
@@ -43,13 +37,9 @@ class TuyaLanDiscovery(private val context: Context) {
     suspend fun discover(): List<FoundDevice> = withContext(Dispatchers.IO) {
         val found = ConcurrentHashMap<String, FoundDevice>()
         coroutineScope {
-            val listeners = listOf(6666, 6667, 7000).map { port ->
+            listOf(6666, 6667, 7000).map { port ->
                 async { listen(port, found) }
-            }
-            // Let the UDP sockets bind before the active discovery broadcast.
-            delay(250)
-            sendV35DiscoveryBroadcast()
-            listeners.awaitAll()
+            }.awaitAll()
         }
         found.values.toList()
     }
@@ -57,84 +47,53 @@ class TuyaLanDiscovery(private val context: Context) {
     private suspend fun listen(port: Int, found: ConcurrentHashMap<String, FoundDevice>) =
         withContext(Dispatchers.IO) {
             try {
-                DatagramSocket(null).use { socket ->
-                    socket.reuseAddress = true
-                    socket.broadcast = true
-                    socket.bind(InetSocketAddress(port))
+                route.newUdpSocket(port).use { socket ->
                     socket.soTimeout = 350
-                    val deadline = System.currentTimeMillis() + 5600
+                    val deadline = System.currentTimeMillis() + 13500
+                    var nextBroadcast = 0L
                     val buffer = ByteArray(8192)
                     while (System.currentTimeMillis() < deadline) {
+                        if (port == 7000 && System.currentTimeMillis() >= nextBroadcast) {
+                            sendV35DiscoveryBroadcast(socket)
+                            nextBroadcast = System.currentTimeMillis() + 3500
+                        }
                         try {
                             val packet = DatagramPacket(buffer, buffer.size)
                             socket.receive(packet)
                             val bytes = packet.data.copyOfRange(packet.offset, packet.offset + packet.length)
-                            if (!hasTuyaFrame(bytes)) continue
+                            if (port != 6666 && !hasTuyaFrame(bytes)) continue
                             val ip = packet.address.hostAddress ?: continue
-                            val json = decodeAnnouncement(bytes)
+                            // Drop packets that arrived through VPN/other interfaces or from outside the home subnet.
+                            if (!route.contains(ip) || route.isOwnAddress(ip)) continue
+                            val json = decodeAnnouncement(bytes, port) ?: continue
                             val device = toFoundDevice(ip, port, json)
                             found.merge(ip, device) { old, newer -> mergeDevice(old, newer) }
                         } catch (_: SocketTimeoutException) {
-                            // Keep listening until the discovery window ends.
+                            // Continue listening and sending active probes until the scan window ends.
                         }
                     }
                 }
             } catch (_: Exception) {
-                // A port can be unavailable on some Android/network combinations.
+                // A UDP port can be reserved by another application or restricted by the router.
             }
         }
 
-    private fun sendV35DiscoveryBroadcast() {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = cm.activeNetwork ?: return
-        val caps = cm.getNetworkCapabilities(network) ?: return
-        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return
-        val props: LinkProperties = cm.getLinkProperties(network) ?: return
-        val link = props.linkAddresses.firstOrNull { it.address is Inet4Address } ?: return
-        val local = link.address as Inet4Address
-        val prefix = link.prefixLength
-        if (prefix !in 16..30) return
-
-        val localBytes = local.address
-        val ipInt = ((localBytes[0].toInt() and 255) shl 24) or
-            ((localBytes[1].toInt() and 255) shl 16) or
-            ((localBytes[2].toInt() and 255) shl 8) or
-            (localBytes[3].toInt() and 255)
-        val mask = -1 shl (32 - prefix)
-        val broadcastInt = (ipInt and mask) or mask.inv()
-        val broadcastBytes = byteArrayOf(
-            (broadcastInt ushr 24).toByte(),
-            (broadcastInt ushr 16).toByte(),
-            (broadcastInt ushr 8).toByte(),
-            broadcastInt.toByte()
-        )
-        val broadcast = InetAddress.getByAddress(broadcastBytes)
-        val request = buildV35DiscoveryPacket(local.hostAddress ?: return)
-
+    private fun sendV35DiscoveryBroadcast(socket: java.net.DatagramSocket) {
+        val request = buildV35DiscoveryPacket(route.localIp)
         runCatching {
-            DatagramSocket(null).use { socket ->
-                socket.reuseAddress = true
-                socket.broadcast = true
-                socket.bind(InetSocketAddress(local, 0))
-                socket.send(DatagramPacket(request, request.size, broadcast, 7000))
-                // Some access points only forward the limited broadcast.
-                if (broadcast.hostAddress != "255.255.255.255") {
-                    socket.send(
-                        DatagramPacket(
-                            request,
-                            request.size,
-                            InetAddress.getByName("255.255.255.255"),
-                            7000
-                        )
-                    )
-                }
+            socket.send(DatagramPacket(request, request.size, route.broadcastAddress, 7000))
+            // Some APs forward only the limited broadcast.
+            if (route.broadcastAddress.hostAddress != "255.255.255.255") {
+                socket.send(
+                    DatagramPacket(request, request.size, InetAddress.getByName("255.255.255.255"), 7000)
+                )
             }
         }
     }
 
     /**
-     * TinyTuya-compatible UDP 7000 REQ_DEVINFO frame (Tuya 6699/AES-GCM).
-     * Header bytes 4..17 are authenticated as GCM additional data.
+     * TinyTuya-compatible 6699 REQ_DEVINFO frame:
+     * 18-byte header + 12-byte GCM nonce + ciphertext/tag + 4-byte suffix.
      */
     private fun buildV35DiscoveryPacket(localIp: String): ByteArray {
         val payload = JSONObject()
@@ -166,44 +125,51 @@ class TuyaLanDiscovery(private val context: Context) {
             (bytes[2] == 0x66.toByte() && bytes[3] == 0x99.toByte())
     }
 
-    private fun decodeAnnouncement(bytes: ByteArray): JSONObject? {
-        if (bytes.size < 8) return null
+    private fun decodeAnnouncement(bytes: ByteArray, port: Int): JSONObject? {
         val candidates = mutableListOf<ByteArray>()
-
-        when {
-            bytes[2] == 0x66.toByte() && bytes[3] == 0x99.toByte() -> {
-                // 6699: 18-byte header, 12-byte nonce, ciphertext+tag, 4-byte suffix.
-                if (bytes.size > 50) {
-                    runCatching {
-                        val aad = bytes.copyOfRange(4, 18)
-                        val iv = bytes.copyOfRange(18, 30)
-                        val encryptedAndTag = bytes.copyOfRange(30, bytes.size - 4)
-                        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                        cipher.init(
-                            Cipher.DECRYPT_MODE,
-                            SecretKeySpec(udpKey, "AES"),
-                            GCMParameterSpec(128, iv)
-                        )
-                        cipher.updateAAD(aad)
-                        candidates += cipher.doFinal(encryptedAndTag)
-                    }
+        if (port == 6666) {
+            // 3.1 announcements may be JSON or raw AES-ECB encrypted JSON.
+            candidates += bytes
+            if (bytes.isNotEmpty() && bytes.size % 16 == 0) {
+                runCatching {
+                    val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
+                    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(udpKey, "AES"))
+                    candidates += cipher.doFinal(bytes)
                 }
             }
-            bytes[2] == 0x55.toByte() && bytes[3] == 0xAA.toByte() -> {
-                // Some broadcasts carry plain JSON; others use the legacy UDP AES key.
-                if (bytes.size > 28) {
-                    val payload = runCatching { bytes.copyOfRange(20, bytes.size - 8) }.getOrNull()
-                    if (payload != null) {
-                        candidates += payload
-                        if (payload.isNotEmpty() && payload.size % 16 == 0) {
-                            runCatching {
-                                val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
-                                cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(udpKey, "AES"))
-                                candidates += cipher.doFinal(payload)
-                            }
-                        }
-                    }
+        }
+
+        if (bytes.size > 28 && bytes[0] == 0.toByte() && bytes[1] == 0.toByte() &&
+            bytes[2] == 0x55.toByte() && bytes[3] == 0xAA.toByte()
+        ) {
+            // 55AA legacy frame: 16-byte header, 4-byte return code, payload, CRC/HMAC and suffix.
+            val payload = bytes.copyOfRange(20, bytes.size - 8)
+            candidates += payload
+            if (payload.isNotEmpty() && payload.size % 16 == 0) {
+                runCatching {
+                    val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
+                    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(udpKey, "AES"))
+                    candidates += cipher.doFinal(payload)
                 }
+            }
+        }
+
+        if (bytes.size > 50 && bytes[0] == 0.toByte() && bytes[1] == 0.toByte() &&
+            bytes[2] == 0x66.toByte() && bytes[3] == 0x99.toByte()
+        ) {
+            // 6699 3.5 frame: AES-GCM with the packet header as additional authenticated data.
+            runCatching {
+                val aad = bytes.copyOfRange(4, 18)
+                val iv = bytes.copyOfRange(18, 30)
+                val encryptedAndTag = bytes.copyOfRange(30, bytes.size - 4)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    SecretKeySpec(udpKey, "AES"),
+                    GCMParameterSpec(128, iv)
+                )
+                cipher.updateAAD(aad)
+                candidates += cipher.doFinal(encryptedAndTag)
             }
         }
 
@@ -213,31 +179,32 @@ class TuyaLanDiscovery(private val context: Context) {
             val end = text.lastIndexOf('}')
             if (start >= 0 && end > start) {
                 val parsed = runCatching { JSONObject(text.substring(start, end + 1)) }.getOrNull()
-                if (parsed != null) return parsed
+                if (parsed != null && isTuyaMetadata(parsed)) return parsed
             }
         }
         return null
     }
 
-    private fun toFoundDevice(ip: String, port: Int, json: JSONObject?): FoundDevice {
-        val metadata = json?.let {
-            listOf(
-                it.optString("name"),
-                it.optString("model"),
-                it.optString("product_name"),
-                it.optString("product_id"),
-                it.optString("productKey"),
-                it.optString("category"),
-                it.optString("dev_type")
-            ).joinToString(" ")
-        }.orEmpty()
+    private fun isTuyaMetadata(json: JSONObject): Boolean {
+        return listOf("gwId", "devId", "id", "productKey", "product_id", "version", "dps")
+            .any { key -> json.has(key) }
+    }
+
+    private fun toFoundDevice(ip: String, port: Int, json: JSONObject): FoundDevice {
+        val id = json.optString("gwId").ifBlank { json.optString("devId") }.ifBlank { json.optString("id") }
+        val version = json.optString("version")
+        val product = json.optString("productKey").ifBlank { json.optString("product_id") }
+        val metadata = listOf(
+            json.optString("name"),
+            json.optString("model"),
+            json.optString("product_name"),
+            product,
+            json.optString("category"),
+            json.optString("dev_type")
+        ).joinToString(" ")
         val profile = KojimaProfiles.find(metadata)
-        val id = json?.optString("gwId").orEmpty()
-            .ifBlank { json?.optString("devId").orEmpty() }
-        val version = json?.optString("version").orEmpty()
-        val product = json?.optString("productKey").orEmpty()
         val name = profile?.model
-            ?: json?.optString("name").orEmpty().takeIf { it.isNotBlank() }
+            ?: json.optString("name").takeIf { it.isNotBlank() }
             ?: "Tuya Wi-Fi устройство"
         val kind = profile?.category ?: "Умное IoT-устройство"
         val detail = buildString {
@@ -245,18 +212,17 @@ class TuyaLanDiscovery(private val context: Context) {
             if (version.isNotBlank()) append(" · протокол $version")
             if (id.isNotBlank()) append(" · ID $id")
             if (product.isNotBlank()) append(" · Product $product")
-            if (json == null) append(" · пакет получен, модель не прочитана")
-            append(" · локальное управление KOJIMA требует ID и localKey")
+            append(" · KOJIMA/Tuya-устройство; для локальных команд нужен индивидуальный localKey")
         }
         return FoundDevice(ip, name, kind, listOf(port, 6668), detail)
     }
 
     private fun mergeDevice(old: FoundDevice, newer: FoundDevice): FoundDevice {
-        val oldGeneric = old.kind.contains("IoT") || old.kind.contains("сетев")
-        val newSpecific = !newer.kind.contains("IoT") && !newer.kind.contains("сетев")
+        val oldGeneric = old.kind.contains("IoT") || old.name.startsWith("Tuya Wi-Fi")
+        val newSpecific = !newer.kind.contains("IoT") && !newer.name.startsWith("Tuya Wi-Fi")
         return FoundDevice(
             ip = old.ip,
-            name = if (old.name.startsWith("Устройство ") || old.name.startsWith("Tuya Wi-Fi")) newer.name else old.name,
+            name = if (oldGeneric && newSpecific) newer.name else old.name,
             kind = if (oldGeneric && newSpecific) newer.kind else old.kind,
             ports = (old.ports + newer.ports).distinct().sorted(),
             detail = listOf(old.detail, newer.detail).filter { it.isNotBlank() }.distinct().joinToString(" · ")
