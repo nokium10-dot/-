@@ -167,6 +167,42 @@ private fun WavampApp(service: PlaybackService?) {
         }
     }
 
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    uris.map { uri ->
+                        try {
+                            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (_: Exception) { }
+                        val fileName = DocumentFile.fromSingleUri(context, uri)?.name ?: "Аудиофайл"
+                        val fallbackTitle = fileName.substringBeforeLast('.', fileName)
+                        var title = fallbackTitle
+                        var artist = "Неизвестный исполнитель"
+                        var album = "Без альбома"
+                        var duration = 0L
+                        val retriever = MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(context, uri)
+                            title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() } ?: fallbackTitle
+                            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() } ?: artist
+                            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() } ?: album
+                            duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        } catch (_: Exception) {
+                        } finally {
+                            try { retriever.release() } catch (_: Exception) { }
+                        }
+                        AudioTrack(uri.toString(), title, artist, album, duration)
+                    }
+                }
+                val unique = imported.filter { candidate -> tracks.none { it.uri == candidate.uri } }
+                tracks = tracks + unique
+                selectedTab = "Медиатека"
+                toastText = if (unique.isEmpty()) "Эти файлы уже есть в медиатеке" else "Добавлено файлов: ${unique.size}"
+            }
+        }
+    }
+
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -208,7 +244,8 @@ private fun WavampApp(service: PlaybackService?) {
                     onSearchToggle = { searching = !searching; if (!searching) searchText = "" },
                     onSearchChange = { searchText = it },
                     onSettings = { selectedTab = "Настройки" },
-                    onQueue = { selectedTab = "Очередь" }
+                    onQueue = { selectedTab = "Очередь" },
+                    onOpenFiles = { audioPicker.launch(arrayOf("audio/*", "application/octet-stream")) }
                 )
                 when (selectedTab) {
                     "Медиатека" -> LibraryScreen(
@@ -397,7 +434,8 @@ private fun Header(
     onSearchToggle: () -> Unit,
     onSearchChange: (String) -> Unit,
     onSettings: () -> Unit,
-    onQueue: () -> Unit
+    onQueue: () -> Unit,
+    onOpenFiles: () -> Unit
 ) {
     Row(
         Modifier.fillMaxWidth().background(Color(0xFF0D151D)).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -424,6 +462,7 @@ private fun Header(
             )
         }
         IconButton(onClick = onSearchToggle) { Icon(Icons.Default.Search, "Поиск", tint = accent) }
+        IconButton(onClick = onOpenFiles) { Icon(Icons.Default.AddCircleOutline, "Добавить аудиофайлы", tint = accent) }
         IconButton(onClick = onQueue) { Icon(Icons.Default.QueueMusic, "Очередь", tint = TextMain) }
         IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Настройки", tint = TextMain) }
     }
@@ -911,12 +950,12 @@ private fun SettingsScreen(
             Column(Modifier.padding(14.dp)) {
                 Text("Воспроизведение", color = TextMain, fontWeight = FontWeight.Bold)
                 SettingsRow("Фоновое воспроизведение", "Работает через системный медиасервис")
-                SettingsRow("Форматы", "Обработка через LibVLC")
+                SettingsRow("Форматы", "MP3, M4A, AAC, FLAC, WAV, OGG, OPUS, WMA, APE, WV, AIFF, MIDI, DSD и другие — через LibVLC; зависит от кодека")
                 SettingsRow("Язык", "Русский")
                 OutlinedButton(onClick = onSleep, modifier = Modifier.fillMaxWidth()) { Text("Настроить таймер сна") }
             }
         }
-        Text("Wavamp 1.0.0  •  независимый плеер в стиле классического Winamp", color = TextMuted, fontSize = 10.sp)
+        Text("Wavamp 1.0.1  •  независимый плеер в стиле классического Winamp", color = TextMuted, fontSize = 10.sp)
     }
 }
 
