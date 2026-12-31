@@ -1,9 +1,6 @@
 package com.pirtech.kojimaoffline
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.LinkProperties
-import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -11,7 +8,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
@@ -21,11 +17,13 @@ data class FoundDevice(val ip: String, val name: String, val kind: String, val p
 
 class DeviceScanner(private val context: Context) {
     private fun mergeDevices(old: FoundDevice, newer: FoundDevice): FoundDevice {
-        val oldGeneric = old.kind.contains("IoT") || old.kind.contains("сетев") || old.kind.contains("Веб-интерфейс")
-        val newSpecific = !newer.kind.contains("IoT") && !newer.kind.contains("сетев") && !newer.kind.contains("Веб-интерфейс")
+        val oldGeneric = old.kind.contains("IoT") || old.kind.contains("сетев") ||
+            old.kind.contains("Веб-интерфейс") || old.name.startsWith("Устройство ")
+        val newSpecific = !newer.kind.contains("IoT") && !newer.kind.contains("сетев") &&
+            !newer.kind.contains("Веб-интерфейс") && !newer.name.startsWith("Устройство ")
         return FoundDevice(
             ip = old.ip,
-            name = if (old.name.startsWith("Устройство ")) newer.name else old.name,
+            name = if (oldGeneric && newSpecific) newer.name else old.name,
             kind = if (oldGeneric && newSpecific) newer.kind else old.kind,
             ports = (old.ports + newer.ports).distinct().sorted(),
             detail = listOf(old.detail, newer.detail).filter { it.isNotBlank() }.distinct().joinToString(" · ")
@@ -33,65 +31,99 @@ class DeviceScanner(private val context: Context) {
     }
 
     suspend fun scan(onProgress: (Int, Int) -> Unit): List<FoundDevice> = withContext(Dispatchers.IO) {
+        val route = WifiRouteFinder.find(context) ?: return@withContext emptyList()
         val discovered = ConcurrentHashMap<String, FoundDevice>()
-        // Protocol discovery first: catches devices which do not expose common TCP ports.
-        try {
-            LocalDiscovery(context).discover().forEach { device ->
-                discovered.merge(device.ip, device) { old, newer -> mergeDevices(old, newer) }
-            }
-        } catch (_: Exception) { }
 
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = cm.activeNetwork ?: return@withContext discovered.values.toList()
-        val caps = cm.getNetworkCapabilities(network)
-        if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return@withContext discovered.values.toList()
-        val props: LinkProperties = cm.getLinkProperties(network) ?: return@withContext discovered.values.toList()
-        val link = props.linkAddresses.firstOrNull { it.address is Inet4Address } ?: return@withContext discovered.values.toList()
-        val local = link.address as Inet4Address
-        val prefix = link.prefixLength
-        if (prefix !in 16..30) return@withContext discovered.values.toList()
-        val b = local.address.map { it.toInt() and 255 }
+        // All broadcast, multicast and TCP probes are pinned to the physical Wi-Fi,
+        // not Android's default route (which can be a VPN tunnel).
+        try {
+            LocalDiscovery(context, route).discover().forEach { device ->
+                if (route.contains(device.ip) && !route.isOwnAddress(device.ip)) {
+                    discovered.merge(device.ip, device) { old, newer -> mergeDevices(old, newer) }
+                }
+            }
+        } catch (_: Exception) {
+            // Continue with the subnet port sweep if an optional protocol is unavailable.
+        }
+
+        val b = route.localAddress.address.map { it.toInt() and 255 }
         val ipInt = (b[0] shl 24) or (b[1] shl 16) or (b[2] shl 8) or b[3]
-        val mask = (-1 shl (32 - prefix))
+        val mask = (-1 shl (32 - route.prefixLength))
         val networkInt = ipInt and mask
         val broadcast = networkInt or mask.inv()
-        val total = (broadcast - networkInt - 1).coerceAtMost(1022)
-        val portsToCheck = listOf(80, 443, 554, 1883, 5000, 6666, 6667, 6668, 7000, 8008, 8080, 8888, 9000, 9999)
+        val total = (broadcast.toLong() - networkInt.toLong() - 1L)
+            .coerceAtLeast(0L).toInt() - 1
+        val portsToCheck = listOf(
+            80, 81, 443, 554, 8554,
+            1883, 8883, 5683,
+            5000, 5001, 5002,
+            6666, 6667, 6668, 7000,
+            8000, 8001, 8008,
+            8080, 8081, 8443, 8888,
+            9000, 9001, 9999, 10001,
+            34567, 37777
+        )
         val done = AtomicInteger(0)
-        val semaphore = Semaphore(48)
-        coroutineScope {
-            (networkInt + 1 until broadcast).mapNotNull { address ->
-                if (address == ipInt) return@mapNotNull null
-                async {
-                    semaphore.withPermit {
-                        val host = listOf((address ushr 24) and 255, (address ushr 16) and 255, (address ushr 8) and 255, address and 255).joinToString(".")
-                        val open = portsToCheck.filter { port ->
-                            try { Socket().use { it.connect(InetSocketAddress(host, port), 220); true } }
-                            catch (_: Exception) { false }
-                        }
-                        val n = done.incrementAndGet()
-                        if (n % 4 == 0 || n == total) onProgress(n, total)
-                        if (open.isNotEmpty()) {
-                            val kind = when {
-                                554 in open -> "Камера / видеоустройство"
-                                1883 in open || 6666 in open || 6667 in open || 6668 in open -> "Умное IoT-устройство"
-                                8008 in open || 7000 in open -> "Медиаприставка / ТВ"
-                                80 in open || 8080 in open -> "Веб-интерфейс устройства"
-                                else -> "Сетевое устройство"
+        val semaphore = Semaphore(64)
+
+        // Bounded batches avoid allocating tens of thousands of coroutines on /16 networks.
+        val hosts = sequence {
+            var address = networkInt + 1
+            while (address < broadcast) {
+                if (address != ipInt) yield(address)
+                address++
+            }
+        }
+        for (batch in hosts.chunked(64)) {
+            coroutineScope {
+                batch.map { address ->
+                    async {
+                        semaphore.withPermit {
+                            val host = listOf(
+                                (address ushr 24) and 255,
+                                (address ushr 16) and 255,
+                                (address ushr 8) and 255,
+                                address and 255
+                            ).joinToString(".")
+                            val open = portsToCheck.filter { port ->
+                                try {
+                                    route.newTcpSocket().use { socket ->
+                                        socket.tcpNoDelay = true
+                                        socket.connect(InetSocketAddress(host, port), 180)
+                                        true
+                                    }
+                                } catch (_: Exception) {
+                                    false
+                                }
                             }
-                            val candidate = FoundDevice(
-                                host,
-                                "Устройство $host",
-                                kind,
-                                open,
-                                "Проверка локальных TCP-портов"
-                            )
-                            discovered.merge(host, candidate) { old, newer -> mergeDevices(old, newer) }
+                            val n = done.incrementAndGet()
+                            if (n % 2 == 0 || n >= total) onProgress(n, total.coerceAtLeast(1))
+                            if (open.isNotEmpty()) {
+                                val kind = when {
+                                    554 in open || 8554 in open || 34567 in open || 37777 in open -> "Камера / видеоустройство"
+                                    1883 in open || 8883 in open || 6666 in open || 6667 in open || 6668 in open -> "Умное IoT-устройство"
+                                    8008 in open || 8000 in open || 8001 in open -> "ТВ / медиаприставка"
+                                    80 in open || 81 in open || 443 in open || 8080 in open || 8081 in open -> "Веб-интерфейс устройства"
+                                    else -> "Сетевое устройство"
+                                }
+                                val candidate = FoundDevice(
+                                    host,
+                                    "Устройство $host",
+                                    kind,
+                                    open,
+                                    "Открытые локальные TCP-порты"
+                                )
+                                discovered.merge(host, candidate) { old, newer -> mergeDevices(old, newer) }
+                            }
                         }
                     }
-                }
-            }.awaitAll()
+                }.awaitAll()
+            }
         }
-        discovered.values.sortedWith(compareBy<FoundDevice> { it.ip.substringBeforeLast(".", "") }.thenBy { it.ip.substringAfterLast(".").toIntOrNull() ?: 0 })
+
+        discovered.values.sortedWith(
+            compareBy<FoundDevice> { it.ip.substringBeforeLast(".", "") }
+                .thenBy { it.ip.substringAfterLast(".").toIntOrNull() ?: 0 }
+        )
     }
 }
