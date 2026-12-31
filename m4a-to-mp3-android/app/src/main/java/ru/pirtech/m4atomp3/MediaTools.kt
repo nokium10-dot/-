@@ -162,7 +162,15 @@ internal fun VKDownloadScreen(
     var url by rememberSaveable { mutableStateOf("") }
     val state = workInfo?.state
     val isRunning = state != null && !state.isFinished
+    val phase = workInfo?.progress?.getString("phase").orEmpty()
     val progress = workInfo?.progress?.getInt("progress", 0)?.coerceIn(0, 100) ?: 0
+    val downloadProgress = workInfo?.progress?.getInt("download_progress", if (phase == "convert" || phase == "publish") 100 else progress)?.coerceIn(0, 100) ?: 0
+    val conversionProgress = workInfo?.progress?.getInt("conversion_progress", 0)?.coerceIn(0, 100) ?: 0
+    val stageTitle = when (phase) {
+        "convert" -> "Перекодирование в AVI"
+        "publish" -> "Сохранение AVI"
+        else -> "Скачивание видео"
+    }
     val speed = workInfo?.progress?.getString("speed").orEmpty()
     val eta = workInfo?.progress?.getString("eta").orEmpty()
     val currentLine = workInfo?.progress?.getString("line").orEmpty()
@@ -252,7 +260,7 @@ internal fun VKDownloadScreen(
                                 state == WorkInfo.State.FAILED -> "Не удалось скачать видео"
                                 state == WorkInfo.State.CANCELLED -> "Загрузка отменена"
                                 state == WorkInfo.State.ENQUEUED -> "Ожидает загрузки"
-                                isRunning -> "Скачивание видео"
+                                isRunning -> stageTitle
                                 else -> "Последняя задача"
                             },
                             color = Color.White,
@@ -261,6 +269,20 @@ internal fun VKDownloadScreen(
                         )
                     }
                     if (isRunning) {
+                        if (phase == "convert" || phase == "publish") {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("СКАЧИВАНИЕ", color = MediaMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                Text(downloadProgress.toString() + "% · ГОТОВО", color = MediaAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (phase == "publish") "СОХРАНЕНИЕ" else "ПЕРЕКОДИРОВАНИЕ AVI", color = MediaMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                Text((if (phase == "publish") 100 else conversionProgress).toString() + "%", color = MediaAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Text("СКАЧИВАНИЕ ВИДЕО", color = MediaMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
                         LinearWavyProgressIndicator(
                             progress = { animatedProgress },
                             modifier = Modifier.fillMaxWidth().height(30.dp),
@@ -273,7 +295,13 @@ internal fun VKDownloadScreen(
                             Spacer(Modifier.weight(1f))
                             Text(if (speed.isBlank()) "Скорость рассчитывается…" else speed, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        if (eta.isNotBlank()) Text("Осталось примерно " + eta, color = MediaMuted, fontSize = 11.sp)
+                        if (eta.isNotBlank()) {
+                            Text(
+                                (if (phase == "convert") "До завершения перекодирования: " else "Осталось примерно ") + eta,
+                                color = MediaMuted,
+                                fontSize = 11.sp
+                            )
+                        }
                         if (currentLine.isNotBlank()) Text(currentLine, color = MediaMuted, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) {
                             Text("Отменить загрузку", color = Color(0xFFFFB5D2))
