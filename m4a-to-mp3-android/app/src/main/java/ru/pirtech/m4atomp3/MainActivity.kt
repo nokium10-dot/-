@@ -435,7 +435,7 @@ private fun ConverterApp(
             if (uri == null) {
                 Toast.makeText(context, "Не удалось получить выбранный медиафайл.", Toast.LENGTH_LONG).show()
             } else {
-                val displayName = withContext(Dispatchers.IO) { queryName(context, uri) }
+                val displayName = withContext(Dispatchers.IO) { queryName(context, uri) }.orEmpty()
                 val incomingMime = incoming.type.orEmpty()
                 val isM4a = M4aFilePolicy.isM4aFileName(displayName) &&
                     M4aFilePolicy.acceptsMimeType(incomingMime)
