@@ -62,6 +62,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -215,6 +217,7 @@ private fun ConverterApp(
     // ACTION_OPEN_DOCUMENT via OpenMultipleDocuments opens the Android system DocumentsUI / Files picker (multi-select).
     val filesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".m4a", "M4A") }
     val mp4FilesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".mp4", "MP4") }
+    val aviFilesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) addFiles(it, ".avi", "AVI") }
     val sourceFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -425,7 +428,9 @@ private fun ConverterApp(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF171426), Color(0xFF101724), Color(0xFF1A1428))))) {
+    val screenBackdrop = rememberLayerBackdrop()
+    Box(Modifier.fillMaxSize()) {
+      Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF171426), Color(0xFF101724), Color(0xFF1A1428)))).layerBackdrop(screenBackdrop)) {
         Box(Modifier.align(Alignment.TopEnd).offset(x = 100.dp, y = (-100).dp).size(300.dp).background(Brush.radialGradient(listOf(Violet.copy(alpha = .18f), Color.Transparent)), CircleShape))
         Box(Modifier.align(Alignment.BottomStart).offset(x = (-110).dp, y = 90.dp).size(260.dp).background(Brush.radialGradient(listOf(Mint.copy(alpha = .12f), Color.Transparent)), CircleShape))
         Scaffold(
@@ -453,6 +458,7 @@ private fun ConverterApp(
                                 highlightAlpha = glassAppearance.highlightAlpha,
                                 liquidMode = glassAppearance.liquidMode,
                                 refractionEnabled = glassAppearance.refractionEnabled,
+                                backdrop = screenBackdrop,
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
                             )
                             AnimatedContent(
@@ -491,6 +497,14 @@ private fun ConverterApp(
                                         pendingCount = queue.count { it.name.endsWith(".mp4", true) && it.status != "Готово" },
                                         running = running,
                                         onAdd = { mp4FilesPicker.launch(arrayOf("video/mp4")) },
+                                        onConvert = { requestConversionStart() },
+                                        onOpenQueue = { tab = 1 }
+                                    )
+                                    2 -> AviToMp3Screen(
+                                        mp4Count = queue.count { it.name.endsWith(".avi", true) },
+                                        pendingCount = queue.count { it.name.endsWith(".avi", true) && it.status != "Готово" },
+                                        running = running,
+                                        onAdd = { aviFilesPicker.launch(arrayOf("video/*")) },
                                         onConvert = { requestConversionStart() },
                                         onOpenQueue = { tab = 1 }
                                     )
@@ -537,6 +551,7 @@ private fun ConverterApp(
             highlightAlpha = glassAppearance.highlightAlpha,
             liquidMode = glassAppearance.liquidMode,
             refractionEnabled = glassAppearance.refractionEnabled,
+                                backdrop = screenBackdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 14.dp)
@@ -554,6 +569,8 @@ private fun ConverterApp(
                 showBitratePicker = false
             }
         )
+      }
+      LiquidMagnifierOverlay(backdrop = screenBackdrop)
     }
     if (showClear) AlertDialog(
         onDismissRequest = { showClear = false },
