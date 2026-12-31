@@ -70,7 +70,11 @@ class LocalDiscovery(
             "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
             "urn:schemas-upnp-org:service:ContentDirectory:1",
             "urn:schemas-upnp-org:service:AVTransport:1",
-            "urn:schemas-upnp-org:device:MediaRenderer:1"
+            "urn:schemas-upnp-org:device:MediaRenderer:1",
+            "urn:schemas-upnp-org:device:MediaServer:1",
+            "urn:schemas-upnp-org:service:SwitchPower:1",
+            "urn:schemas-upnp-org:service:BinaryLight:1",
+            "urn:Belkin:device:controllee:1"
         )
         val results = ConcurrentHashMap<String, FoundDevice>()
         try {
@@ -144,12 +148,14 @@ class LocalDiscovery(
     private suspend fun discoverMdns(): List<FoundDevice> = coroutineScope {
         val types = listOf(
             "_http._tcp.", "_https._tcp.", "_hap._tcp.",
+            "_rtsp._tcp.", "_onvif._tcp.", "_camera._tcp.",
+            "_hikvision._tcp.", "_dahua._tcp.",
             "_shelly._tcp.", "_tuya._tcp.", "_smartlife._tcp.",
             "_miio._tcp.", "_miot._tcp.", "_yeelight._tcp.",
             "_wled._tcp.", "_esphomelib._tcp.", "_arduino._tcp.",
             "_matter._tcp.", "_matterc._udp.",
             "_googlecast._tcp.", "_airplay._tcp.",
-            "_ipp._tcp.", "_mqtt._tcp.", "_home-assistant._tcp.",
+            "_ipp._tcp.", "_mqtt._tcp.", "_sonos._tcp.", "_home-assistant._tcp.",
             "_services._dns-sd._udp."
         )
         val all = mutableListOf<FoundDevice>()
