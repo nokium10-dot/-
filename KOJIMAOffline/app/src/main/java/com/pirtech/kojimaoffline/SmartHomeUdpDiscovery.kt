@@ -48,7 +48,7 @@ class SmartHomeUdpDiscovery(private val route: WifiRoute) {
                 // ECHONET Lite read-only Node Profile request.
                 val tx = transaction.getAndIncrement()
                 val echonet = byteArrayOf(
-                    0x10, 0x81, 0x00, tx.toByte(),
+                    0x10, 0x81.toByte(), 0x00, tx.toByte(),
                     0x0E, 0xF0.toByte(), 0x01,
                     0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
                     0x62, 0x01, 0xD5.toByte(), 0x00
