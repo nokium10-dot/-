@@ -116,7 +116,7 @@ jobs:
           retention-days: 30
 
       - name: Publish public Android GitHub release
-        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[android-release]')
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main' && startsWith(github.event.head_commit.message, '[android-release]')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-v1.6.0
