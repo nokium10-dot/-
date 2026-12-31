@@ -20,8 +20,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * LAN discovery pinned to the physical Wi-Fi route. This avoids returning
- * virtual VPN endpoints as home devices when a VPN is enabled on Android.
+ * LAN discovery on the phone's active Wi-Fi subnet.
  */
 class LocalDiscovery(
     private val context: Context,
