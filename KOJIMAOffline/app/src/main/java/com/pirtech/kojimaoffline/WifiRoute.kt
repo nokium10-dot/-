@@ -12,8 +12,11 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * Selects the physical Wi-Fi network, even when Android's default route is a VPN.
- * All LAN probes and TCP scans should use this object instead of default sockets.
+ * Physical Wi-Fi route used by LAN discovery.
+ *
+ * It works whether VPN is enabled or disabled: the app searches Android's
+ * available networks for the real Wi-Fi transport and binds each probe to it.
+ * The system default network is not assumed to be Wi-Fi.
  */
 data class WifiRoute(
     val network: Network,
@@ -85,18 +88,41 @@ data class WifiRoute(
 object WifiRouteFinder {
     fun find(context: Context): WifiRoute? {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val active = manager.activeNetwork
+
         val candidates = manager.allNetworks.mapNotNull { network ->
             val caps = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
+            // A physical Wi-Fi route is selected in both VPN and non-VPN sessions.
             if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return@mapNotNull null
-            // Never select the VPN tunnel as if it were the physical Wi-Fi LAN.
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
+
             val props = manager.getLinkProperties(network) ?: return@mapNotNull null
+            val iface = props.interfaceName.orEmpty().lowercase()
+            val looksLikeVpnInterface = iface.startsWith("tun") || iface.startsWith("tap") ||
+                iface.startsWith("ppp") || iface.startsWith("ipsec")
+            val looksLikeWifiInterface = iface.startsWith("wlan") || iface.startsWith("wifi") ||
+                iface.startsWith("ap") || iface.contains("wlan")
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && !looksLikeWifiInterface) {
+                return@mapNotNull null
+            }
+            if (looksLikeVpnInterface) return@mapNotNull null
+
             val link = props.linkAddresses.firstOrNull { it.address is Inet4Address } ?: return@mapNotNull null
             val address = link.address as Inet4Address
-            if (link.prefixLength !in 16..30 || !address.isSiteLocalAddress) return@mapNotNull null
-            WifiRoute(network, props, address, link.prefixLength)
+            // Private IPv4 LANs are usual, but do not assume the provider uses one of
+            // the RFC1918 ranges. Reject only unusable/link-local addresses.
+            if (link.prefixLength !in 8..30 || address.isAnyLocalAddress ||
+                address.isLoopbackAddress || address.isLinkLocalAddress
+            ) return@mapNotNull null
+
+            val score = (if (network == active) 100 else 0) +
+                (if (looksLikeWifiInterface) 40 else 0) +
+                (if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)) 10 else 0) +
+                (if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) 5 else 0)
+            Triple(score, network, WifiRoute(network, props, address, link.prefixLength))
         }
-        val active = manager.activeNetwork
-        return candidates.firstOrNull { it.network == active } ?: candidates.firstOrNull()
+
+        // Without VPN the Wi-Fi network is normally active. With VPN, the physical
+        // Wi-Fi network remains in allNetworks and is selected by interface/transport.
+        return candidates.maxByOrNull { it.first }?.third
     }
 }
