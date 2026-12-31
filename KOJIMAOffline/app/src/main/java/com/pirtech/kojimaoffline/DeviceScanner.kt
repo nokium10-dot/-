@@ -20,11 +20,25 @@ import java.util.concurrent.atomic.AtomicInteger
 data class FoundDevice(val ip: String, val name: String, val kind: String, val ports: List<Int>, val detail: String)
 
 class DeviceScanner(private val context: Context) {
+    private fun mergeDevices(old: FoundDevice, newer: FoundDevice): FoundDevice {
+        val oldGeneric = old.kind.contains("IoT") || old.kind.contains("сетев") || old.kind.contains("Веб-интерфейс")
+        val newSpecific = !newer.kind.contains("IoT") && !newer.kind.contains("сетев") && !newer.kind.contains("Веб-интерфейс")
+        return FoundDevice(
+            ip = old.ip,
+            name = if (old.name.startsWith("Устройство ")) newer.name else old.name,
+            kind = if (oldGeneric && newSpecific) newer.kind else old.kind,
+            ports = (old.ports + newer.ports).distinct().sorted(),
+            detail = listOf(old.detail, newer.detail).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+        )
+    }
+
     suspend fun scan(onProgress: (Int, Int) -> Unit): List<FoundDevice> = withContext(Dispatchers.IO) {
         val discovered = ConcurrentHashMap<String, FoundDevice>()
         // Protocol discovery first: catches devices which do not expose common TCP ports.
         try {
-            LocalDiscovery(context).discover().forEach { discovered[it.ip] = it }
+            LocalDiscovery(context).discover().forEach { device ->
+                discovered.merge(device.ip, device) { old, newer -> mergeDevices(old, newer) }
+            }
         } catch (_: Exception) { }
 
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -65,8 +79,14 @@ class DeviceScanner(private val context: Context) {
                                 80 in open || 8080 in open -> "Веб-интерфейс устройства"
                                 else -> "Сетевое устройство"
                             }
-                            val previous = discovered[host]
-                            discovered[host] = FoundDevice(host, previous?.name ?: "Устройство $host", previous?.kind ?: kind, (previous?.ports.orEmpty() + open).distinct().sorted(), listOfNotNull(previous?.detail, "Проверка локальных TCP-портов").joinToString(" · "))
+                            val candidate = FoundDevice(
+                                host,
+                                "Устройство $host",
+                                kind,
+                                open,
+                                "Проверка локальных TCP-портов"
+                            )
+                            discovered.merge(host, candidate) { old, newer -> mergeDevices(old, newer) }
                         }
                     }
                 }
