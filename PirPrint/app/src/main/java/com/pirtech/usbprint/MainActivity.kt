@@ -178,11 +178,19 @@ class MainActivity : ComponentActivity() {
                                     "application/pdf",
                                     "application/msword",
                                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                    "application/vnd.ms-excel",
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "application/vnd.ms-powerpoint",
+                                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                    "application/rtf",
+                                    "text/rtf",
+                                    "text/csv",
+                                    "text/html",
+                                    "text/plain",
                                     "image/jpeg",
                                     "image/png",
                                     "image/webp",
-                                    "image/gif",
-                                    "text/plain"
+                                    "image/gif"
                                 )
                             )
                         },
