@@ -186,7 +186,7 @@ private fun ConverterApp(
     var pendingDirectPath by remember { mutableStateOf<String?>(null) }
     var pendingDirectLabel by remember { mutableStateOf<String?>(null) }
     var pendingVideoUrl by remember { mutableStateOf<String?>(null) }
-    var pendingVideoFormat by remember { mutableStateOf("avi") }
+    var pendingVideoFormat by remember { mutableStateOf("mp4") }
     var progressPercent by remember { mutableIntStateOf(0) }
     var progressDone by remember { mutableIntStateOf(0) }
     var progressTotal by remember { mutableIntStateOf(0) }
