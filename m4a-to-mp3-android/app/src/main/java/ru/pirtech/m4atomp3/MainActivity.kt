@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.wexpa.liquidglass.LiquidGlassTheme
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -133,7 +134,11 @@ private fun ConverterTheme(content: @Composable () -> Unit) {
             large = RoundedCornerShape(30.dp),
             extraLarge = RoundedCornerShape(38.dp)
         ),
-        content = content
+        content = {
+            LiquidGlassTheme(dark = true, background = Bg) {
+                content()
+            }
+        }
     )
 }
 
@@ -180,8 +185,8 @@ private fun ConverterApp(
     var showAllFilesExplanation by remember { mutableStateOf(false) }
     var pendingDirectPath by remember { mutableStateOf<String?>(null) }
     var pendingDirectLabel by remember { mutableStateOf<String?>(null) }
-    var pendingVkUrl by remember { mutableStateOf<String?>(null) }
-    var pendingVkFormat by remember { mutableStateOf("avi") }
+    var pendingVideoUrl by remember { mutableStateOf<String?>(null) }
+    var pendingVideoFormat by remember { mutableStateOf("avi") }
     var progressPercent by remember { mutableIntStateOf(0) }
     var progressDone by remember { mutableIntStateOf(0) }
     var progressTotal by remember { mutableIntStateOf(0) }
@@ -199,8 +204,8 @@ private fun ConverterApp(
     }
     val workInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ConvertWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
     val running = workInfos.any { !it.state.isFinished }
-    val vkWorkInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(VKDownloadWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
-    val vkWorkInfo = vkWorkInfos.lastOrNull()
+    val onlineVideoWorkInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(OnlineVideoDownloadWorker.UNIQUE_WORK).collectAsStateWithLifecycle(initialValue = emptyList())
+    val onlineVideoWorkInfo = onlineVideoWorkInfos.lastOrNull()
     BackHandler(enabled = showBitratePicker) { showBitratePicker = false }
 
     fun addFiles(uris: List<Uri>, requiredExtension: String = ".m4a", mediaLabel: String = "M4A") {
@@ -339,45 +344,45 @@ private fun ConverterApp(
         else Toast.makeText(context, "Нужно разрешение на запись в общую папку Download на этой версии Android.", Toast.LENGTH_LONG).show()
     }
 
-    fun enqueueVkDownload(url: String, format: String) {
-        val request = OneTimeWorkRequestBuilder<VKDownloadWorker>()
+    fun enqueueOnlineVideoDownload(url: String, format: String) {
+        val request = OneTimeWorkRequestBuilder<OnlineVideoDownloadWorker>()
             .setInputData(
                 workDataOf(
-                    VKDownloadWorker.KEY_URL to url,
-                    VKDownloadWorker.KEY_FORMAT to format
+                    OnlineVideoDownloadWorker.KEY_URL to url,
+                    OnlineVideoDownloadWorker.KEY_FORMAT to format
                 )
             )
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
-            VKDownloadWorker.UNIQUE_WORK,
+            OnlineVideoDownloadWorker.UNIQUE_WORK,
             ExistingWorkPolicy.KEEP,
             request
         )
     }
 
-    val legacyVkPermission = rememberLauncherForActivityResult(
+    val legacyVideoPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        val url = pendingVkUrl
-        val format = pendingVkFormat
-        pendingVkUrl = null
+        val url = pendingVideoUrl
+        val format = pendingVideoFormat
+        pendingVideoUrl = null
         if (granted && !url.isNullOrBlank()) {
-            enqueueVkDownload(url, format)
+            enqueueOnlineVideoDownload(url, format)
         } else if (!granted) {
             Toast.makeText(context, "Для сохранения видео в общую папку Download нужно разрешение на запись.", Toast.LENGTH_LONG).show()
         }
     }
 
-    fun requestVkDownload(url: String, format: String) {
+    fun requestOnlineVideoDownload(url: String, format: String) {
         val safeFormat = if (format.equals("mp4", true)) "mp4" else "avi"
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
-            pendingVkUrl = url
-            pendingVkFormat = safeFormat
-            legacyVkPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            pendingVideoUrl = url
+            pendingVideoFormat = safeFormat
+            legacyVideoPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else {
-            enqueueVkDownload(url, safeFormat)
+            enqueueOnlineVideoDownload(url, safeFormat)
         }
     }
 
@@ -482,7 +487,7 @@ private fun ConverterApp(
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
-            bottomBar = { Spacer(Modifier.height(88.dp)) }
+            bottomBar = { Spacer(Modifier.height(104.dp)) }
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding()) {
                 AnimatedContent(
@@ -539,10 +544,10 @@ AnimatedContent(
                                         onConvert = { requestConversionStart() },
                                         onOpenQueue = { tab = 1 }
                                     )
-                                    else -> VKDownloadScreen(
-                                        workInfo = vkWorkInfo,
-                                        onStart = { url, format -> requestVkDownload(url, format) },
-                                        onCancel = { WorkManager.getInstance(context).cancelUniqueWork(VKDownloadWorker.UNIQUE_WORK) }
+                                    else -> OnlineVideoDownloadScreen(
+                                        workInfo = onlineVideoWorkInfo,
+                                        onStart = { url, format -> requestOnlineVideoDownload(url, format) },
+                                        onCancel = { WorkManager.getInstance(context).cancelUniqueWork(OnlineVideoDownloadWorker.UNIQUE_WORK) }
                                     )
                                 }
                             }
@@ -598,33 +603,20 @@ AnimatedContent(
         LiquidGlassModeTabs(
             selectedIndex = toolTab,
             onSelect = { toolTab = it },
-            blurDp = glassAppearance.blurDp,
-            surfaceAlpha = glassAppearance.surfaceAlpha,
-            highlightAlpha = glassAppearance.highlightAlpha,
-            liquidMode = glassAppearance.liquidMode,
-            refractionEnabled = glassAppearance.refractionEnabled,
-            backdrop = screenBackdrop,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 9.dp)
+                .padding(top = 8.dp)
         )
       }
       LiquidGlassNavigationBar(
           selectedIndex = tab,
           onSelect = { tab = it },
-          blurDp = glassAppearance.blurDp,
-          surfaceAlpha = glassAppearance.surfaceAlpha,
-          highlightAlpha = glassAppearance.highlightAlpha,
-          liquidMode = glassAppearance.liquidMode,
-          refractionEnabled = glassAppearance.refractionEnabled,
-          backdrop = screenBackdrop,
           modifier = Modifier
               .align(Alignment.BottomCenter)
-              .widthIn(max = 350.dp)
-              .padding(horizontal = 10.dp)
+              .fillMaxWidth()
               .navigationBarsPadding()
-              .padding(bottom = 8.dp)
+              .padding(horizontal = 14.dp, vertical = 7.dp)
       )
       previewItem?.let { item ->
           AudioPreviewDialog(item = item, onDismiss = { previewItem = null })
