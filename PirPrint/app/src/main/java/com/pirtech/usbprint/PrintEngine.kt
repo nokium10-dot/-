@@ -511,7 +511,7 @@ object PrintEngine {
                     .replace(Regex("\\\\'[0-9a-fA-F]{2}"), " ")
                     .replace(Regex("\\\\[a-zA-Z]+-?[0-9]* ?"), " ")
                     .replace(Regex("[{}]"), "")
-                    .replace("\\par", "\\n")
+                    .replace("\\par", "\n")
             }
             else -> raw
         }.ifBlank { "Файл не содержит доступного текста." }
@@ -528,16 +528,16 @@ object PrintEngine {
                 val result = StringBuilder()
                 for (sheetIndex in 0 until workbook.numberOfSheets) {
                     val sheet = workbook.getSheetAt(sheetIndex)
-                    result.append("ЛИСТ: ").append(sheet.sheetName).append('\\n')
+                    result.append("ЛИСТ: ").append(sheet.sheetName).append('\n')
                     for (row in sheet) {
                         val values = ArrayList<String>()
                         for (cellIndex in 0 until row.lastCellNum.coerceAtLeast(0)) {
                             val cell = row.getCell(cellIndex)
                             values.add(if (cell == null) "" else formatter.formatCellValue(cell, evaluator))
                         }
-                        result.append(values.joinToString("    |    ")).append('\\n')
+                        result.append(values.joinToString("    |    ")).append('\n')
                     }
-                    result.append("\\n\\n")
+                    result.append("\n\n")
                 }
                 return result.toString().ifBlank { "В книге нет заполненных ячеек." }
             } finally {
@@ -555,13 +555,13 @@ object PrintEngine {
                 val slideshow = HSLFSlideShow(stream)
                 try {
                     slideshow.slides.forEachIndexed { index, slide ->
-                        result.append("СЛАЙД ").append(index + 1).append('\\n')
+                        result.append("СЛАЙД ").append(index + 1).append('\n')
                         slide.shapes.forEach { shape ->
                             if (shape is HSLFTextShape) {
-                                result.append(shape.text).append('\\n')
+                                result.append(shape.text).append('\n')
                             }
                         }
-                        result.append("\\n\\n")
+                        result.append("\n\n")
                     }
                 } finally {
                     slideshow.close()
@@ -570,13 +570,13 @@ object PrintEngine {
                 val slideshow = XMLSlideShow(stream)
                 try {
                     slideshow.slides.forEachIndexed { index, slide ->
-                        result.append("СЛАЙД ").append(index + 1).append('\\n')
+                        result.append("СЛАЙД ").append(index + 1).append('\n')
                         slide.shapes.forEach { shape ->
                             if (shape is XSLFTextShape) {
-                                result.append(shape.text).append('\\n')
+                                result.append(shape.text).append('\n')
                             }
                         }
-                        result.append("\\n\\n")
+                        result.append("\n\n")
                     }
                 } finally {
                     slideshow.close()
