@@ -7,7 +7,7 @@ val releaseKey = System.getenv("PIR_ICON_SCALE_KEYSTORE")
 
 android {
     namespace = "com.pirtech.piriconscale"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.pirtech.piriconscale"
