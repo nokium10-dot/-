@@ -1,4 +1,4 @@
-name: Inspect cached converter signing key
+name: Recheck preserved converter signing cache
 
 on:
   push:
