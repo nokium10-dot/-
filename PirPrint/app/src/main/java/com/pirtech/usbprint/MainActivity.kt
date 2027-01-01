@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private val showSettings = mutableStateOf(false)
 
     private var selectedUri: Uri? = null
+    private var selectedUris: List<Uri> = emptyList()
     private var currentDevice: UsbDevice? = null
     private var receiverRegistered = false
     private var pendingPermissionDeviceId: Int? = null
@@ -261,27 +262,61 @@ class MainActivity : ComponentActivity() {
         scanUsb(requestPermission = true)
     }
 
+    @Suppress("DEPRECATION")
     private fun receiveSharedDocument(intent: Intent?) {
         if (intent == null) return
-        val uri = when (intent.action) {
+
+        val clipUris = intent.clipData?.let { clip ->
+            (0 until clip.itemCount).mapNotNull { index -> clip.getItemAt(index).uri }
+        }.orEmpty()
+
+        val sharedUris = when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data) + clipUris
             Intent.ACTION_SEND -> {
-                @Suppress("DEPRECATION")
-                intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+                val stream = intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+                listOfNotNull(stream, intent.data) + clipUris
             }
-            Intent.ACTION_VIEW -> intent.data
-            else -> null
-        }
-        if (uri != null) selectDocument(uri)
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val streams = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+                streams + clipUris
+            }
+            else -> emptyList()
+        }.distinct()
+
+        if (sharedUris.isNotEmpty()) selectDocuments(sharedUris)
     }
 
-    private fun selectDocument(uri: Uri) {
-        selectedUri = uri
-        try {
-            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: Exception) {
+    private fun selectDocument(uri: Uri) = selectDocuments(listOf(uri))
+
+    private fun selectDocuments(uris: List<Uri>) {
+        val safeUris = uris.distinct()
+        if (safeUris.isEmpty()) return
+        selectedUris = safeUris
+        val first = safeUris.first()
+        selectedUri = first
+
+        safeUris.forEach { uri ->
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+                // Shares from third-party apps often grant temporary, non-persistable access.
+            }
         }
-        fileName.value = queryDisplayName(uri)
-        fileDetail.value = "Проверка документа и подсчёт страниц…"
+
+        val firstName = queryDisplayName(first)
+        fileName.value = if (safeUris.size == 1) {
+            firstName
+        } else {
+            safeUris.size.toString() + " файла · " + firstName
+        }
+        fileDetail.value = if (safeUris.size == 1) {
+            "Проверка документа и подсчёт страниц…"
+        } else {
+            "Получено " + safeUris.size + " файлов. Предпросмотр первого; печать — по очереди."
+        }
         pageCount.intValue = 0
         previewPage.intValue = 0
         settings.value = settings.value.copy(pageRange = "all")
@@ -309,7 +344,8 @@ class MainActivity : ComponentActivity() {
                 previewPage.intValue = pair.second.pageIndex
                 previewBitmap.value = pair.second.bitmap
                 if (old != null && old !== pair.second.bitmap && !old.isRecycled) old.recycle()
-                fileDetail.value = pair.first.toString() + " стр. · готово к предпросмотру"
+                fileDetail.value = pair.first.toString() + " стр. · готово к предпросмотру" +
+                    if (selectedUris.size > 1) " · ещё файлов: " + (selectedUris.size - 1) else ""
                 statusText.value = "Предпросмотр обновлён."
             } catch (error: Exception) {
                 fileDetail.value = "Не удалось подготовить документ"
@@ -425,8 +461,8 @@ class MainActivity : ComponentActivity() {
 
     private fun startPrint() {
         val device = currentDevice
-        val uri = selectedUri
-        if (device == null || uri == null) {
+        val uris = selectedUris.ifEmpty { listOfNotNull(selectedUri) }
+        if (device == null || uris.isEmpty()) {
             statusText.value = "Сначала подключите принтер и выберите файл."
             return
         }
@@ -437,27 +473,33 @@ class MainActivity : ComponentActivity() {
         }
 
         val snapshot = settings.value.safe()
-        val total = pageCount.intValue
-        try {
-            val pages = PageRangeParser.parse(snapshot.pageRange, total)
-            if (pages.isEmpty()) throw IllegalArgumentException("Не выбраны страницы.")
-        } catch (error: Exception) {
-            statusText.value = "Диапазон страниц: " + (error.localizedMessage ?: "ошибка")
-            return
-        }
-
         printing.value = true
-        statusText.value = "Открытие принтера и проверка его ID…"
+        statusText.value = "Проверка документов и диапазонов страниц…"
+
         lifecycleScope.launch {
             try {
-                val sheets = withContext(Dispatchers.IO) {
+                val totalSheets = withContext(Dispatchers.IO) {
+                    // Validate the same page-range expression against every file before
+                    // sending the first byte to the printer.
+                    val pageCounts = uris.map { uri ->
+                        PrintEngine.getPageCount(this@MainActivity, uri, snapshot)
+                    }
+                    pageCounts.forEachIndexed { index, count ->
+                        try {
+                            PageRangeParser.parse(snapshot.pageRange, count)
+                        } catch (error: Exception) {
+                            throw IllegalArgumentException(
+                                "Файл ${index + 1} из ${uris.size}: " +
+                                    (error.localizedMessage ?: "неверный диапазон страниц")
+                            )
+                        }
+                    }
+
                     val session = PrinterSession.open(usbManager, device)
                     try {
                         val id = session.deviceId
                         runOnUiThread {
-                            if (id.isNotBlank()) {
-                                printerDetail.value = id.take(220)
-                            }
+                            if (id.isNotBlank()) printerDetail.value = id.take(220)
                         }
                         if (id.contains("CMD:", ignoreCase = true) &&
                             !id.contains("PCL", ignoreCase = true)
@@ -466,16 +508,29 @@ class MainActivity : ComponentActivity() {
                                 "Принтер не сообщил поддержку PCL. Встроенный USB-драйвер рассчитан на PCL 5e."
                             )
                         }
-                        PrintEngine.print(this@MainActivity, uri, session, snapshot) { printed, message ->
-                            runOnUiThread {
-                                statusText.value = "Отправлено листов: " + printed + " · " + message
+
+                        var sentSheets = 0
+                        uris.forEachIndexed { index, uri ->
+                            val count = PrintEngine.print(
+                                this@MainActivity,
+                                uri,
+                                session,
+                                snapshot
+                            ) { printed, message ->
+                                runOnUiThread {
+                                    statusText.value =
+                                        "Файл ${index + 1}/${uris.size} · листов: ${sentSheets + printed} · $message"
+                                }
                             }
+                            sentSheets += count
                         }
+                        sentSheets
                     } finally {
                         session.close()
                     }
                 }
-                statusText.value = "Задание передано принтеру. Листов: " + sheets + "."
+                statusText.value = "Задание передано принтеру. Файлов: " +
+                    uris.size + " · листов: " + totalSheets + "."
             } catch (error: Exception) {
                 statusText.value = "Ошибка печати: " +
                     (error.localizedMessage ?: error.javaClass.simpleName)
