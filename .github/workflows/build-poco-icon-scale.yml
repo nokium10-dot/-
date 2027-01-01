@@ -1,0 +1,94 @@
+name: Build Pir Icon Scale
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "PocoIconScale/**"
+      - ".github/workflows/build-poco-icon-scale.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: poco-icon-scale-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Restore persistent APK signing key
+        id: signing-cache
+        uses: actions/cache@v4
+        with:
+          path: PocoIconScale/signing/pir-icon-scale.p12
+          key: pir-icon-scale-signing-key-v1
+
+      - name: Create signing key on first build
+        if: steps.signing-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p PocoIconScale/signing
+          keytool -genkeypair -v \
+            -keystore PocoIconScale/signing/pir-icon-scale.p12 \
+            -storetype PKCS12 \
+            -alias piriconscale \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass pir-icon-scale-local \
+            -keypass pir-icon-scale-local \
+            -dname "CN=Pir Icon Scale, O=PirTech, C=NL"
+
+      - name: Configure signing
+        run: |
+          echo "PIR_ICON_SCALE_KEYSTORE=$GITHUB_WORKSPACE/PocoIconScale/signing/pir-icon-scale.p12" >> "$GITHUB_ENV"
+          echo "PIR_ICON_SCALE_STORE_PASSWORD=pir-icon-scale-local" >> "$GITHUB_ENV"
+          echo "PIR_ICON_SCALE_KEY_ALIAS=piriconscale" >> "$GITHUB_ENV"
+          echo "PIR_ICON_SCALE_KEY_PASSWORD=pir-icon-scale-local" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Build release APK
+        run: gradle -p PocoIconScale :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK
+        run: |
+          APK="PocoIconScale/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pir-Icon-Scale-APK
+          path: PocoIconScale/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish latest APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pir-icon-scale-latest
+          name: Pir Icon Scale — Latest
+          body: |
+            Target: POCO Launcher RELEASE-8.01.03.346 (8.0.x)
+            Xposed / Vector module. Changes the app icon-size preference only.
+            Folders and widgets are not targeted.
+          files: PocoIconScale/app/build/outputs/apk/release/app-release.apk
+          overwrite_files: true
+          prerelease: true
+          token: ${{ github.token }}

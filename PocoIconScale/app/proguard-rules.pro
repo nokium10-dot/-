@@ -1,0 +1,2 @@
+-keep class com.pirtech.piriconscale.PirIconScaleHook { *; }
+-keep class com.pirtech.piriconscale.PirIconScaleApp { *; }
