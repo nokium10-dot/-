@@ -232,10 +232,23 @@ private object Pcl5RasterDriver {
             throw IOException("Размер страницы не поддерживается PCL 5.")
         }
 
+        val buffer = ByteArrayOutputStream(48 * 1024)
+        fun flushBuffer() {
+            if (buffer.size() > 0) {
+                send(buffer.toByteArray())
+                buffer.reset()
+            }
+        }
+        fun append(bytes: ByteArray) {
+            if (buffer.size() + bytes.size > 48 * 1024) flushBuffer()
+            buffer.write(bytes)
+        }
         fun command(value: String) {
-            send(value.toByteArray(StandardCharsets.US_ASCII))
+            append(value.toByteArray(StandardCharsets.US_ASCII))
         }
 
+        // PCL5 raster sequence: resolution, presentation, width, height,
+        // start-at-left-margin, compression, row transfers, end graphics.
         command("\u001BE")
         command("\u001B&l" + settings.paper.pclCode + "A")
         command(if (landscape) "\u001B&l1O" else "\u001B&l0O")
@@ -295,11 +308,12 @@ private object Pcl5RasterDriver {
 
             val encoded = encodePackBits(rawRow)
             command("\u001B*b" + encoded.size + "W")
-            send(encoded)
+            append(encoded)
         }
 
         command("\u001B*rB")
         command("\u000C")
+        flushBuffer()
     }
 
     private fun encodePackBits(source: ByteArray): ByteArray {
