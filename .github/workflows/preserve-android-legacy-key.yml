@@ -73,12 +73,6 @@ jobs:
           test -s "$KEY"
           cp "$KEY" "$HOME/.android/debug.keystore"
 
-      - name: Cache verified original Android signing key
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.android/legacy130.debug.keystore
-          key: m4a-to-mp3-android-legacy130-signing-key-v2-b48e
-
       - name: Verify the original 1.3.0 signing key
         shell: bash
         run: |
@@ -94,6 +88,12 @@ jobs:
             echo "The restored main-branch key is not the original Android 1.3.0 signer."
             exit 1
           }
+
+      - name: Cache verified original Android signing key
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/legacy130.debug.keystore
+          key: m4a-to-mp3-android-legacy130-signing-key-v2-b48e
 
       - name: Move VK unit test into the test source set
         shell: bash
