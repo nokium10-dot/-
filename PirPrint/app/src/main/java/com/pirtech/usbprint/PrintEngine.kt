@@ -1,132 +1,331 @@
 package com.pirtech.usbprint
 
-import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import android.provider.OpenableColumns
+import android.util.Xml
 import androidx.exifinterface.media.ExifInterface
 import org.apache.poi.hwpf.HWPFDocument
 import org.apache.poi.hwpf.extractor.WordExtractor
 import org.xmlpull.v1.XmlPullParser
-import android.util.Xml
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.zip.ZipInputStream
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 object PrintEngine {
-    private const val A4_PORTRAIT_WIDTH = 2480
-    private const val A4_PORTRAIT_HEIGHT = 3508
-    private const val PAGE_MARGIN = 120
+    private const val PREVIEW_DPI = 120
+    private const val WORD_FONT_POINTS = 11.5f
+    private const val MAX_BITMAP_PIXELS = 40_000_000L
+
+    private enum class DocumentType { PDF, IMAGE, DOC, DOCX }
+
+    private data class RenderedPage(
+        val bitmap: Bitmap,
+        val landscape: Boolean
+    )
+
+    fun getPageCount(context: Context, uri: Uri, settings: PrintSettings): Int {
+        val safe = settings.safe()
+        val name = displayName(context, uri)
+        val type = detectType(context, uri, name)
+        return countPages(context, uri, type, safe)
+    }
+
+    fun createPreview(
+        context: Context,
+        uri: Uri,
+        settings: PrintSettings,
+        pageIndex: Int
+    ): DocumentPreview {
+        val safe = settings.safe()
+        val name = displayName(context, uri)
+        val type = detectType(context, uri, name)
+        val count = countPages(context, uri, type, safe)
+        require(pageIndex in 0 until count) {
+            "Страница " + (pageIndex + 1) + " вне документа (1–" + count + ")."
+        }
+
+        val rendered = renderPage(context, uri, type, safe, pageIndex, PREVIEW_DPI)
+        return DocumentPreview(
+            bitmap = rendered.bitmap,
+            pageCount = count,
+            pageIndex = pageIndex,
+            pageWidth = rendered.bitmap.width,
+            pageHeight = rendered.bitmap.height,
+            title = name
+        )
+    }
 
     fun print(
         context: Context,
         uri: Uri,
         session: PrinterSession,
-        copies: Int,
+        settings: PrintSettings,
         onProgress: (printed: Int, message: String) -> Unit
     ): Int {
-        val name = displayName(context.contentResolver, uri).lowercase()
-        val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
-        var printed = 0
-
-        when {
-            name.endsWith(".pdf") || mime == "application/pdf" -> {
-                printed = printPdf(context, uri, session, copies, onProgress)
-            }
-            name.endsWith(".docx") ||
-                mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> {
-                val text = readDocx(context, uri)
-                printed = printText(text, session, copies, onProgress)
-            }
-            name.endsWith(".doc") || mime == "application/msword" -> {
-                val text = readDoc(context, uri)
-                printed = printText(text, session, copies, onProgress)
-            }
-            name.endsWith(".jpg") || name.endsWith(".jpeg") ||
-                name.endsWith(".png") || name.endsWith(".webp") ||
-                name.endsWith(".bmp") || mime.startsWith("image/") -> {
-                printed = printImage(context, uri, session, copies, onProgress)
-            }
-            else -> throw IOException("Этот формат пока не поддерживается. Выберите PDF, DOC, DOCX или изображение.")
+        val safe = settings.safe()
+        val name = displayName(context, uri)
+        val type = detectType(context, uri, name)
+        val totalPages = countPages(context, uri, type, safe)
+        val selected = PageRangeParser.parse(safe.pageRange, totalPages).let {
+            if (safe.reverseOrder) it.reversed() else it
         }
+        val grouped = selected.chunked(safe.pagesPerSheet)
+        var printedSheets = 0
 
-        return printed
-    }
-
-    private fun printPdf(
-        context: Context,
-        uri: Uri,
-        session: PrinterSession,
-        copies: Int,
-        onProgress: (Int, String) -> Unit
-    ): Int {
-        val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
-            ?: throw IOException("Не удалось открыть PDF-файл.")
-        var printed = 0
-        PdfRenderer(descriptor).use { renderer ->
-            if (renderer.pageCount == 0) throw IOException("В PDF нет страниц.")
-            repeat(copies.coerceIn(1, 10)) { copyIndex ->
-                for (pageIndex in 0 until renderer.pageCount) {
-                    val page = renderer.openPage(pageIndex)
-                    try {
-                        val landscape = page.width > page.height
-                        val pageWidth = if (landscape) A4_PORTRAIT_HEIGHT else A4_PORTRAIT_WIDTH
-                        val pageHeight = if (landscape) A4_PORTRAIT_WIDTH else A4_PORTRAIT_HEIGHT
-                        val bitmap = whitePage(pageWidth, pageHeight)
-                        val availableWidth = pageWidth - PAGE_MARGIN * 2
-                        val availableHeight = pageHeight - PAGE_MARGIN * 2
-                        val scale = min(
-                            availableWidth.toFloat() / page.width.toFloat(),
-                            availableHeight.toFloat() / page.height.toFloat()
+        session.startJob(safe)
+        try {
+            if (safe.collate) {
+                for (copyIndex in 0 until safe.copies) {
+                    for (group in grouped) {
+                        val page = renderSheet(context, uri, type, safe, group)
+                        try {
+                            val landscape = resolveSheetLandscape(safe, type, uri, context)
+                            session.printBitmap(page, safe, landscape)
+                        } finally {
+                            page.recycle()
+                        }
+                        printedSheets++
+                        onProgress(
+                            printedSheets,
+                            "Листы " + formatPageGroup(group) + " из " + totalPages +
+                                " · копия " + (copyIndex + 1) + "/" + safe.copies
                         )
-                        val drawWidth = (page.width * scale).toInt().coerceAtLeast(1)
-                        val drawHeight = (page.height * scale).toInt().coerceAtLeast(1)
-                        val left = (pageWidth - drawWidth) / 2
-                        val top = (pageHeight - drawHeight) / 2
-                        page.render(
-                            bitmap,
-                            Rect(left, top, left + drawWidth, top + drawHeight),
-                            null,
-                            PdfRenderer.Page.RENDER_MODE_FOR_PRINT
+                    }
+                }
+            } else {
+                for (group in grouped) {
+                    repeat(safe.copies) { copyIndex ->
+                        val page = renderSheet(context, uri, type, safe, group)
+                        try {
+                            val landscape = resolveSheetLandscape(safe, type, uri, context)
+                            session.printBitmap(page, safe, landscape)
+                        } finally {
+                            page.recycle()
+                        }
+                        printedSheets++
+                        onProgress(
+                            printedSheets,
+                            "Листы " + formatPageGroup(group) + " из " + totalPages +
+                                " · копия " + (copyIndex + 1) + "/" + safe.copies
                         )
-                        session.printBitmap(bitmap, landscape)
-                        bitmap.recycle()
-                        printed++
-                        onProgress(printed, "PDF: лист ${pageIndex + 1}/${renderer.pageCount}, копия ${copyIndex + 1}")
-                    } finally {
-                        page.close()
                     }
                 }
             }
+        } finally {
+            session.endJob()
         }
-        descriptor.close()
-        return printed
+        return printedSheets
     }
 
-    private fun printImage(
+    private fun formatPageGroup(group: List<Int>): String {
+        return group.joinToString(",") { (it + 1).toString() }
+    }
+
+    private fun resolveSheetLandscape(
+        settings: PrintSettings,
+        type: DocumentType,
+        uri: Uri,
+        context: Context
+    ): Boolean {
+        if (settings.orientation == PageOrientation.LANDSCAPE) return true
+        if (settings.orientation == PageOrientation.PORTRAIT) return false
+        if (settings.pagesPerSheet == 2) return true
+        if (type == DocumentType.PDF) {
+            val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
+            if (descriptor != null) {
+                try {
+                    PdfRenderer(descriptor).use { renderer ->
+                        if (renderer.pageCount > 0) {
+                            val p = renderer.openPage(0)
+                            try {
+                                return p.width > p.height
+                            } finally {
+                                p.close()
+                            }
+                        }
+                    }
+                } finally {
+                    descriptor.close()
+                }
+            }
+        }
+        if (type == DocumentType.IMAGE) {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeStream(input, null, opts)
+                return opts.outWidth > opts.outHeight
+            }
+        }
+        return false
+    }
+
+    private fun renderSheet(
         context: Context,
         uri: Uri,
-        session: PrinterSession,
-        copies: Int,
-        onProgress: (Int, String) -> Unit
+        type: DocumentType,
+        settings: PrintSettings,
+        pageIndices: List<Int>
+    ): Bitmap {
+        if (settings.pagesPerSheet == 1 || pageIndices.size == 1) {
+            return renderPage(context, uri, type, settings, pageIndices.first(), settings.dpi).bitmap
+        }
+
+        val landscape = resolveSheetLandscape(settings, type, uri, context)
+        val (sheetWidth, sheetHeight) = settings.paper.pixelSize(settings.dpi, landscape)
+        val sheet = newWhitePage(sheetWidth, sheetHeight)
+        val canvas = Canvas(sheet)
+        val columns = when (settings.pagesPerSheet) {
+            2 -> 2
+            4 -> 2
+            9 -> 3
+            16 -> 4
+            else -> 1
+        }
+        val rows = ceil(pageIndices.size.toDouble() / columns.toDouble()).toInt()
+        val cellWidth = sheetWidth.toFloat() / columns
+        val cellHeight = sheetHeight.toFloat() / rows
+        val sourceDpi = min(settings.dpi, 300)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+
+        pageIndices.forEachIndexed { index, pageIndex ->
+            val rendered = renderPage(context, uri, type, settings.copy(pagesPerSheet = 1), pageIndex, sourceDpi)
+            try {
+                val column = index % columns
+                val row = index / columns
+                val left = column * cellWidth
+                val top = row * cellHeight
+                val target = RectF(left, top, left + cellWidth, top + cellHeight)
+                canvas.drawBitmap(rendered.bitmap, null, target, paint)
+            } finally {
+                rendered.bitmap.recycle()
+            }
+        }
+        return sheet
+    }
+
+    private fun countPages(
+        context: Context,
+        uri: Uri,
+        type: DocumentType,
+        settings: PrintSettings
     ): Int {
-        var source = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-            ?: throw IOException("Не удалось прочитать изображение.")
-        if (source.width <= 0 || source.height <= 0) throw IOException("Изображение повреждено или имеет неподдерживаемый формат.")
+        return when (type) {
+            DocumentType.PDF -> {
+                val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
+                    ?: throw IOException("Не удалось открыть PDF-файл.")
+                try {
+                    PdfRenderer(descriptor).use { renderer ->
+                        if (renderer.pageCount <= 0) throw IOException("В PDF нет страниц.")
+                        renderer.pageCount
+                    }
+                } finally {
+                    descriptor.close()
+                }
+            }
+            DocumentType.IMAGE -> 1
+            DocumentType.DOC -> countTextPages(readDoc(context, uri), settings, settings.dpi)
+            DocumentType.DOCX -> countTextPages(readDocx(context, uri), settings, settings.dpi)
+        }
+    }
+
+    private fun renderPage(
+        context: Context,
+        uri: Uri,
+        type: DocumentType,
+        settings: PrintSettings,
+        pageIndex: Int,
+        dpi: Int
+    ): RenderedPage {
+        return when (type) {
+            DocumentType.PDF -> renderPdfPage(context, uri, settings, pageIndex, dpi)
+            DocumentType.IMAGE -> renderImagePage(context, uri, settings, dpi)
+            DocumentType.DOC -> renderTextPage(readDoc(context, uri), settings, pageIndex, dpi)
+            DocumentType.DOCX -> renderTextPage(readDocx(context, uri), settings, pageIndex, dpi)
+        }
+    }
+
+    private fun renderPdfPage(
+        context: Context,
+        uri: Uri,
+        settings: PrintSettings,
+        pageIndex: Int,
+        dpi: Int
+    ): RenderedPage {
+        val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
+            ?: throw IOException("Не удалось открыть PDF-файл.")
+        try {
+            PdfRenderer(descriptor).use { renderer ->
+                if (pageIndex !in 0 until renderer.pageCount) {
+                    throw IOException("Страница PDF не существует.")
+                }
+                val page = renderer.openPage(pageIndex)
+                try {
+                    val landscape = settings.resolvedLandscape(page.width > page.height)
+                    val (pageWidth, pageHeight) = settings.paper.pixelSize(dpi, landscape)
+                    val bitmap = newWhitePage(pageWidth, pageHeight)
+                    val margin = (settings.marginMm / 25.4f * dpi).roundToInt()
+                    val availableWidth = (pageWidth - margin * 2).coerceAtLeast(1)
+                    val availableHeight = (pageHeight - margin * 2).coerceAtLeast(1)
+                    val sx = availableWidth.toFloat() / page.width.toFloat()
+                    val sy = availableHeight.toFloat() / page.height.toFloat()
+                    val scale = when (settings.scaling) {
+                        PageScaling.FIT -> min(sx, sy)
+                        PageScaling.FILL -> max(sx, sy)
+                        PageScaling.ACTUAL -> dpi / 72f
+                    }
+                    val drawWidth = (page.width * scale).roundToInt().coerceAtLeast(1)
+                    val drawHeight = (page.height * scale).roundToInt().coerceAtLeast(1)
+                    val left = if (settings.centerOnPage) (pageWidth - drawWidth) / 2 else margin
+                    val top = if (settings.centerOnPage) (pageHeight - drawHeight) / 2 else margin
+                    val destination = Rect(left, top, left + drawWidth, top + drawHeight)
+                    page.render(
+                        bitmap,
+                        destination,
+                        null,
+                        PdfRenderer.Page.RENDER_MODE_FOR_PRINT
+                    )
+                    return RenderedPage(bitmap, landscape)
+                } finally {
+                    page.close()
+                }
+            }
+        } finally {
+            descriptor.close()
+        }
+    }
+
+    private fun renderImagePage(
+        context: Context,
+        uri: Uri,
+        settings: PrintSettings,
+        dpi: Int
+    ): RenderedPage {
+        var source = context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input)
+        } ?: throw IOException("Не удалось прочитать изображение.")
+
+        if (source.width <= 0 || source.height <= 0) {
+            source.recycle()
+            throw IOException("Изображение повреждено или имеет неподдерживаемый формат.")
+        }
 
         val rotation = runCatching {
             context.contentResolver.openInputStream(uri)?.use { ExifInterface(it).rotationDegrees } ?: 0
@@ -138,37 +337,96 @@ object PrintEngine {
             source = rotated
         }
 
-        val landscape = source.width > source.height
-        val pageWidth = if (landscape) A4_PORTRAIT_HEIGHT else A4_PORTRAIT_WIDTH
-        val pageHeight = if (landscape) A4_PORTRAIT_WIDTH else A4_PORTRAIT_HEIGHT
-        val page = whitePage(pageWidth, pageHeight)
+        val landscape = settings.resolvedLandscape(source.width > source.height)
+        val (pageWidth, pageHeight) = settings.paper.pixelSize(dpi, landscape)
+        val page = newWhitePage(pageWidth, pageHeight)
         val canvas = Canvas(page)
-        val availableWidth = pageWidth - PAGE_MARGIN * 2
-        val availableHeight = pageHeight - PAGE_MARGIN * 2
-        val scale = min(
-            availableWidth.toFloat() / source.width.toFloat(),
-            availableHeight.toFloat() / source.height.toFloat()
-        )
-        val targetWidth = source.width * scale
-        val targetHeight = source.height * scale
-        val left = (pageWidth - targetWidth) / 2f
-        val top = (pageHeight - targetHeight) / 2f
+        val margin = (settings.marginMm / 25.4f * dpi).roundToInt()
+        val availableWidth = (pageWidth - margin * 2).coerceAtLeast(1)
+        val availableHeight = (pageHeight - margin * 2).coerceAtLeast(1)
+        val sx = availableWidth.toFloat() / source.width.toFloat()
+        val sy = availableHeight.toFloat() / source.height.toFloat()
+        val scale = when (settings.scaling) {
+            PageScaling.FIT -> min(sx, sy)
+            PageScaling.FILL -> max(sx, sy)
+            PageScaling.ACTUAL -> dpi / 300f
+        }
+        val drawWidth = source.width * scale
+        val drawHeight = source.height * scale
+        val left = if (settings.centerOnPage) (pageWidth - drawWidth) / 2f else margin.toFloat()
+        val top = if (settings.centerOnPage) (pageHeight - drawHeight) / 2f else margin.toFloat()
+        canvas.save()
+        canvas.clipRect(margin, margin, pageWidth - margin, pageHeight - margin)
         canvas.drawBitmap(
             source,
             null,
-            RectF(left, top, left + targetWidth, top + targetHeight),
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            RectF(left, top, left + drawWidth, top + drawHeight),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
         )
+        canvas.restore()
         source.recycle()
+        return RenderedPage(page, landscape)
+    }
 
-        var printed = 0
-        repeat(copies.coerceIn(1, 10)) { copyIndex ->
-            session.printBitmap(page, landscape)
-            printed++
-            onProgress(printed, "Изображение: копия ${copyIndex + 1}")
+    private fun countTextPages(text: String, settings: PrintSettings, dpi: Int): Int {
+        val landscape = settings.resolvedLandscape(false)
+        val (width, height) = settings.paper.pixelSize(dpi, landscape)
+        val margin = (settings.marginMm / 25.4f * dpi).roundToInt()
+        val contentWidth = (width - margin * 2).coerceAtLeast(1)
+        val layout = makeTextLayout(text, contentWidth, dpi)
+        val usableHeight = (height - margin * 2).coerceAtLeast(1)
+        return max(1, ceil(layout.height.toDouble() / usableHeight.toDouble()).toInt())
+    }
+
+    private fun renderTextPage(
+        text: String,
+        settings: PrintSettings,
+        pageIndex: Int,
+        dpi: Int
+    ): RenderedPage {
+        val landscape = settings.resolvedLandscape(false)
+        val (width, height) = settings.paper.pixelSize(dpi, landscape)
+        val margin = (settings.marginMm / 25.4f * dpi).roundToInt()
+        val contentWidth = (width - margin * 2).coerceAtLeast(1)
+        val layout = makeTextLayout(text, contentWidth, dpi)
+        val usableHeight = (height - margin * 2).coerceAtLeast(1)
+        val pageCount = max(1, ceil(layout.height.toDouble() / usableHeight.toDouble()).toInt())
+        if (pageIndex !in 0 until pageCount) {
+            throw IOException("Страница документа не существует.")
         }
-        page.recycle()
-        return printed
+
+        val bitmap = newWhitePage(width, height)
+        val canvas = Canvas(bitmap)
+        canvas.save()
+        canvas.clipRect(margin, margin, width - margin, height - margin)
+        canvas.translate(margin.toFloat(), (margin - pageIndex * usableHeight).toFloat())
+        layout.draw(canvas)
+        canvas.restore()
+        return RenderedPage(bitmap, landscape)
+    }
+
+    private fun makeTextLayout(text: String, width: Int, dpi: Int): StaticLayout {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = WORD_FONT_POINTS * dpi / 72f
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+        val safeText = text.ifBlank { " " }
+        return StaticLayout.Builder
+            .obtain(safeText, 0, safeText.length, paint, width)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setIncludePad(true)
+            .setLineSpacing(0f, 1.12f)
+            .build()
+    }
+
+    private fun newWhitePage(width: Int, height: Int): Bitmap {
+        if (width <= 0 || height <= 0 || width.toLong() * height.toLong() > MAX_BITMAP_PIXELS) {
+            throw IOException("Страница слишком большая. Выберите более низкое качество печати.")
+        }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            Canvas(it).drawColor(Color.WHITE)
+        }
     }
 
     private fun readDocx(context: Context, uri: Uri): String {
@@ -227,83 +485,29 @@ object PrintEngine {
         }
     }
 
-    private fun printText(
-        text: String,
-        session: PrinterSession,
-        copies: Int,
-        onProgress: (Int, String) -> Unit
-    ): Int {
-        val pageWidth = A4_PORTRAIT_WIDTH
-        val pageHeight = A4_PORTRAIT_HEIGHT
-        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = 42f
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        }
-        val contentWidth = pageWidth - PAGE_MARGIN * 2
-        val lineHeight = 54f
-        var printed = 0
-
-        repeat(copies.coerceIn(1, 10)) { copyIndex ->
-            var bitmap = whitePage(pageWidth, pageHeight)
-            var canvas = Canvas(bitmap)
-            var y = PAGE_MARGIN.toFloat()
-            var hasContent = false
-
-            fun sendPage() {
-                if (!hasContent) return
-                session.printBitmap(bitmap, false)
-                printed++
-                onProgress(printed, "Документ: страница ${printed}, копия ${copyIndex + 1}")
-                bitmap.recycle()
-                bitmap = whitePage(pageWidth, pageHeight)
-                canvas = Canvas(bitmap)
-                y = PAGE_MARGIN.toFloat()
-                hasContent = false
-            }
-
-            val paragraphs = text.replace("\r", "").replace("\t", "    ").split('\n')
-            for (paragraph in paragraphs) {
-                val safeText = paragraph.ifEmpty { " " }
-                val layout = StaticLayout.Builder
-                    .obtain(safeText, 0, safeText.length, textPaint, contentWidth)
-                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                    .setIncludePad(false)
-                    .setLineSpacing(0f, 1.12f)
-                    .build()
-
-                for (line in 0 until layout.lineCount) {
-                    val start = layout.getLineStart(line)
-                    val end = layout.getLineEnd(line)
-                    val lineText = safeText.substring(start, end).trimEnd('\n', '\r')
-                    if (y + lineHeight > pageHeight - PAGE_MARGIN) {
-                        sendPage()
-                    }
-                    val baseline = y + textPaint.textSize
-                    if (lineText.isNotEmpty()) {
-                        canvas.drawText(lineText, PAGE_MARGIN.toFloat(), baseline, textPaint)
-                    }
-                    y += lineHeight
-                    hasContent = true
-                }
-                y += 10f
-            }
-            sendPage()
-            if (bitmap.isRecycled.not()) bitmap.recycle()
-        }
-
-        if (printed == 0) throw IOException("В документе нет текста для печати.")
-        return printed
-    }
-
-    private fun whitePage(width: Int, height: Int): Bitmap {
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-            Canvas(it).drawColor(Color.WHITE)
+    private fun detectType(context: Context, uri: Uri, name: String): DocumentType {
+        val lower = name.lowercase()
+        val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
+        return when {
+            lower.endsWith(".pdf") || mime == "application/pdf" -> DocumentType.PDF
+            lower.endsWith(".docx") || mime.contains("wordprocessingml.document") -> DocumentType.DOCX
+            lower.endsWith(".doc") || mime == "application/msword" -> DocumentType.DOC
+            lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+                lower.endsWith(".png") || lower.endsWith(".webp") ||
+                lower.endsWith(".bmp") || lower.endsWith(".gif") ||
+                mime.startsWith("image/") -> DocumentType.IMAGE
+            else -> throw IOException("Формат не поддерживается. Выберите PDF, DOC, DOCX или изображение.")
         }
     }
 
-    private fun displayName(resolver: ContentResolver, uri: Uri): String {
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+    private fun displayName(context: Context, uri: Uri): String {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (index >= 0) return cursor.getString(index).orEmpty()
