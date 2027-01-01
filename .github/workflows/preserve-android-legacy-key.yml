@@ -1,6 +1,11 @@
 name: Build Android 1.6.5 with the original upgrade signing key
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/preserve-android-legacy-key.yml"
   workflow_dispatch:
 
 permissions:
