@@ -1,5 +1,8 @@
 name: Build Android Media Converter APK
 
+# This workflow allows a verified clean reinstall when the original legacy signer is unavailable.
+# INSTALL_NOTE.txt records whether the installed older version must be removed first.
+
 on:
   push:
     paths:
