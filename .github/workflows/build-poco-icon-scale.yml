@@ -56,6 +56,13 @@ jobs:
           echo "PIR_ICON_SCALE_KEY_ALIAS=piriconscale" >> "$GITHUB_ENV"
           echo "PIR_ICON_SCALE_KEY_PASSWORD=pir-icon-scale-local" >> "$GITHUB_ENV"
 
+      - name: Install Android SDK 36
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-36" "build-tools;36.0.0"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
