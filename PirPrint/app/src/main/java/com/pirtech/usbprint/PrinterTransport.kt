@@ -52,9 +52,11 @@ class PrinterSession private constructor(
             paper = PaperSize.A4,
             orientation = PageOrientation.PORTRAIT,
             scaling = PageScaling.FIT,
-            pagesPerSheet = 1
+            quality = PrintQuality.NORMAL,
+            pagesPerSheet = 1,
+            tonerSave = false
         )
-        val dpi = minOf(safe.dpi, 300)
+        val dpi = safe.dpi
         val width = (210f / 25.4f * dpi).toInt()
         val height = (297f / 25.4f * dpi).toInt()
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
