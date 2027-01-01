@@ -15,7 +15,8 @@ enum class PaperSize(
     A5("A5", 148f, 210f, 25),
     B5("B5", 176f, 250f, 65),
     EXECUTIVE("Executive", 184.15f, 266.7f, 1),
-    PHOTO_4X6("Фото 10×15", 101.6f, 152.4f, 74);
+    PHOTO_4X6("Фото 10×15", 101.6f, 152.4f, 74),
+    PHOTO_5X7("Фото 13×18", 127f, 177.8f, 122);
 
     fun pixelSize(dpi: Int, landscape: Boolean): Pair<Int, Int> {
         val width = widthMm / 25.4f * dpi
@@ -39,8 +40,8 @@ enum class PageScaling(val title: String) {
 
 enum class DuplexMode(val title: String, val pclValue: Int) {
     OFF("Односторонняя", 0),
-    LONG_EDGE("Двусторонняя — по длинному краю", 1),
-    SHORT_EDGE("Двусторонняя — по короткому краю", 2)
+    LONG_EDGE("Двусторонняя — длинный край", 1),
+    SHORT_EDGE("Двусторонняя — короткий край", 2)
 }
 
 enum class PaperSource(val title: String, val pclValue: Int) {
@@ -58,34 +59,54 @@ enum class MediaType(val title: String, val pclValue: Int) {
     LABELS("Этикетки", 6)
 }
 
+enum class PrintQuality(val title: String, val dpi: Int, val tonerSave: Boolean) {
+    DRAFT("Черновик", 300, true),
+    NORMAL("Обычное", 300, false),
+    HIGH("Высокое", 600, false)
+}
+
+enum class DitherMode(val title: String) {
+    TEXT("Текст — чёткие края"),
+    PHOTO("Фото — плавные полутона"),
+    MIXED("Смешанный режим")
+}
+
 data class PrintSettings(
     val paper: PaperSize = PaperSize.A4,
     val orientation: PageOrientation = PageOrientation.AUTO,
     val scaling: PageScaling = PageScaling.FIT,
-    val dpi: Int = 600,
+    val quality: PrintQuality = PrintQuality.HIGH,
     val copies: Int = 1,
-    val marginMm: Int = 6,
+    val marginMm: Int = 8,
     val brightness: Int = 0,
     val contrast: Int = 100,
     val tonerSave: Boolean = false,
     val pageRange: String = "all",
     val duplex: DuplexMode = DuplexMode.OFF,
     val source: PaperSource = PaperSource.AUTO,
-    val mediaType: MediaType = MediaType.PLAIN
+    val mediaType: MediaType = MediaType.PLAIN,
+    val pagesPerSheet: Int = 1,
+    val collate: Boolean = true,
+    val reverseOrder: Boolean = false,
+    val dither: DitherMode = DitherMode.MIXED,
+    val rotateToFit: Boolean = true,
+    val centerOnPage: Boolean = true
 ) {
+    val dpi: Int get() = quality.dpi
+
     fun resolvedLandscape(sourceLandscape: Boolean): Boolean = when (orientation) {
-        PageOrientation.AUTO -> sourceLandscape
+        PageOrientation.AUTO -> if (rotateToFit) sourceLandscape else false
         PageOrientation.PORTRAIT -> false
         PageOrientation.LANDSCAPE -> true
     }
 
     fun safe(): PrintSettings = copy(
-        dpi = if (dpi >= 600) 600 else 300,
         copies = copies.coerceIn(1, 50),
-        marginMm = marginMm.coerceIn(2, 20),
+        marginMm = marginMm.coerceIn(2, 25),
         brightness = brightness.coerceIn(-50, 50),
         contrast = contrast.coerceIn(50, 160),
-        pageRange = pageRange.trim().ifBlank { "all" }
+        pageRange = pageRange.trim().ifBlank { "all" },
+        pagesPerSheet = pagesPerSheet.takeIf { it in setOf(1, 2, 4, 9, 16) } ?: 1
     )
 }
 
