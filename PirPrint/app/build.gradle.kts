@@ -56,4 +56,5 @@ dependencies {
 
     // Legacy Microsoft Word binary .doc reader.
     implementation("org.apache.poi:poi-scratchpad:5.2.5")
+    implementation("org.apache.poi:poi-ooxml:5.2.5")
 }
