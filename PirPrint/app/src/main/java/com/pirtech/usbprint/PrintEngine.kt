@@ -16,10 +16,17 @@ import android.provider.OpenableColumns
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.Html
 import android.util.Xml
 import androidx.exifinterface.media.ExifInterface
 import org.apache.poi.hwpf.HWPFDocument
 import org.apache.poi.hwpf.extractor.WordExtractor
+import org.apache.poi.ss.usermodel.DataFormatter
+import org.apache.poi.ss.usermodel.WorkbookFactory
+import org.apache.poi.xslf.usermodel.XMLSlideShow
+import org.apache.poi.xslf.usermodel.XSLFTextShape
+import org.apache.poi.hslf.usermodel.HSLFSlideShow
+import org.apache.poi.hslf.usermodel.HSLFTextShape
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -34,7 +41,7 @@ object PrintEngine {
     private const val WORD_FONT_POINTS = 11.5f
     private const val MAX_BITMAP_PIXELS = 40_000_000L
 
-    private enum class DocumentType { PDF, IMAGE, DOC, DOCX }
+    private enum class DocumentType { PDF, IMAGE, DOC, DOCX, TEXT, SPREADSHEET, PRESENTATION }
 
     private data class RenderedPage(
         val bitmap: Bitmap,
@@ -243,6 +250,9 @@ object PrintEngine {
             DocumentType.IMAGE -> 1
             DocumentType.DOC -> countTextPages(readDoc(context, uri), settings, settings.dpi)
             DocumentType.DOCX -> countTextPages(readDocx(context, uri), settings, settings.dpi)
+            DocumentType.TEXT -> countTextPages(readTextFile(context, uri, displayName(context, uri)), settings, settings.dpi)
+            DocumentType.SPREADSHEET -> countTextPages(readSpreadsheet(context, uri), settings, settings.dpi)
+            DocumentType.PRESENTATION -> countTextPages(readPresentation(context, uri, displayName(context, uri)), settings, settings.dpi)
         }
     }
 
@@ -259,6 +269,9 @@ object PrintEngine {
             DocumentType.IMAGE -> renderImagePage(context, uri, settings, dpi)
             DocumentType.DOC -> renderTextPage(readDoc(context, uri), settings, pageIndex, dpi)
             DocumentType.DOCX -> renderTextPage(readDocx(context, uri), settings, pageIndex, dpi)
+            DocumentType.TEXT -> renderTextPage(readTextFile(context, uri, displayName(context, uri)), settings, pageIndex, dpi)
+            DocumentType.SPREADSHEET -> renderTextPage(readSpreadsheet(context, uri), settings, pageIndex, dpi)
+            DocumentType.PRESENTATION -> renderTextPage(readPresentation(context, uri, displayName(context, uri)), settings, pageIndex, dpi)
         }
     }
 
@@ -485,6 +498,94 @@ object PrintEngine {
         }
     }
 
+
+    private fun readTextFile(context: Context, uri: Uri, name: String): String {
+        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+            it.readText()
+        } ?: throw IOException("Не удалось открыть текстовый файл.")
+        return when {
+            name.endsWith(".html", ignoreCase = true) || name.endsWith(".htm", ignoreCase = true) ->
+                Html.fromHtml(raw, Html.FROM_HTML_MODE_LEGACY).toString()
+            name.endsWith(".rtf", ignoreCase = true) -> {
+                raw.replace(Regex("\\{\\\\fonttbl.*?\\}"), "")
+                    .replace(Regex("\\\\'[0-9a-fA-F]{2}"), " ")
+                    .replace(Regex("\\\\[a-zA-Z]+-?[0-9]* ?"), " ")
+                    .replace(Regex("[{}]"), "")
+                    .replace("\\par", "\\n")
+            }
+            else -> raw
+        }.ifBlank { "Файл не содержит доступного текста." }
+    }
+
+    private fun readSpreadsheet(context: Context, uri: Uri): String {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("Не удалось открыть таблицу Excel.")
+        input.use { stream ->
+            val workbook = WorkbookFactory.create(stream)
+            try {
+                val formatter = DataFormatter()
+                val evaluator = workbook.creationHelper.createFormulaEvaluator()
+                val result = StringBuilder()
+                for (sheetIndex in 0 until workbook.numberOfSheets) {
+                    val sheet = workbook.getSheetAt(sheetIndex)
+                    result.append("ЛИСТ: ").append(sheet.sheetName).append('\\n')
+                    for (row in sheet) {
+                        val values = ArrayList<String>()
+                        for (cellIndex in 0 until row.lastCellNum.coerceAtLeast(0)) {
+                            val cell = row.getCell(cellIndex)
+                            values.add(if (cell == null) "" else formatter.formatCellValue(cell, evaluator))
+                        }
+                        result.append(values.joinToString("    |    ")).append('\\n')
+                    }
+                    result.append("\\n\\n")
+                }
+                return result.toString().ifBlank { "В книге нет заполненных ячеек." }
+            } finally {
+                workbook.close()
+            }
+        }
+    }
+
+    private fun readPresentation(context: Context, uri: Uri, name: String): String {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("Не удалось открыть презентацию.")
+        input.use { stream ->
+            val result = StringBuilder()
+            if (name.endsWith(".ppt", ignoreCase = true)) {
+                val slideshow = HSLFSlideShow(stream)
+                try {
+                    slideshow.slides.forEachIndexed { index, slide ->
+                        result.append("СЛАЙД ").append(index + 1).append('\\n')
+                        slide.shapes.forEach { shape ->
+                            if (shape is HSLFTextShape) {
+                                result.append(shape.text).append('\\n')
+                            }
+                        }
+                        result.append("\\n\\n")
+                    }
+                } finally {
+                    slideshow.close()
+                }
+            } else {
+                val slideshow = XMLSlideShow(stream)
+                try {
+                    slideshow.slides.forEachIndexed { index, slide ->
+                        result.append("СЛАЙД ").append(index + 1).append('\\n')
+                        slide.shapes.forEach { shape ->
+                            if (shape is XSLFTextShape) {
+                                result.append(shape.text).append('\\n')
+                            }
+                        }
+                        result.append("\\n\\n")
+                    }
+                } finally {
+                    slideshow.close()
+                }
+            }
+            return result.toString().ifBlank { "В презентации не найден текст." }
+        }
+    }
+
     private fun detectType(context: Context, uri: Uri, name: String): DocumentType {
         val lower = name.lowercase()
         val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
@@ -492,11 +593,17 @@ object PrintEngine {
             lower.endsWith(".pdf") || mime == "application/pdf" -> DocumentType.PDF
             lower.endsWith(".docx") || mime.contains("wordprocessingml.document") -> DocumentType.DOCX
             lower.endsWith(".doc") || mime == "application/msword" -> DocumentType.DOC
+            lower.endsWith(".xlsx") || lower.endsWith(".xls") ||
+                mime.contains("spreadsheet") || mime == "application/vnd.ms-excel" -> DocumentType.SPREADSHEET
+            lower.endsWith(".pptx") || lower.endsWith(".ppt") ||
+                mime.contains("presentation") || mime == "application/vnd.ms-powerpoint" -> DocumentType.PRESENTATION
+            lower.endsWith(".txt") || lower.endsWith(".html") || lower.endsWith(".htm") ||
+                lower.endsWith(".rtf") || lower.endsWith(".csv") || mime.startsWith("text/") -> DocumentType.TEXT
             lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
                 lower.endsWith(".png") || lower.endsWith(".webp") ||
                 lower.endsWith(".bmp") || lower.endsWith(".gif") ||
                 mime.startsWith("image/") -> DocumentType.IMAGE
-            else -> throw IOException("Формат не поддерживается. Выберите PDF, DOC, DOCX или изображение.")
+            else -> throw IOException("Формат не поддерживается. Выберите PDF, Word, Excel, PowerPoint, TXT или изображение.")
         }
     }
 
