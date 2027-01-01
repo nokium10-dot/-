@@ -33,7 +33,7 @@ class OnlineVideoLinkPolicyTest {
     fun keepsVkLiveNormalization() {
         val link = OnlineVideoLinkPolicy.normalize("https://vkvideo.ru/live-123_456")
         assertEquals(OnlineVideoPlatform.VK, link.platform)
-        assertEquals("https://vkvideo.ru/video123_456", link.url)
+        assertEquals("https://vkvideo.ru/video-123_456", link.url)
     }
 
     @Test
