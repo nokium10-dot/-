@@ -97,8 +97,10 @@ object PrintEngine {
         val grouped = selected.chunked(safe.pagesPerSheet)
         var printedSheets = 0
 
-        session.startJob(safe)
+        var jobStarted = false
         try {
+            session.startJob(safe)
+            jobStarted = true
             if (safe.collate) {
                 for (copyIndex in 0 until safe.copies) {
                     for (group in grouped) {
@@ -137,7 +139,7 @@ object PrintEngine {
                 }
             }
         } finally {
-            session.endJob()
+            if (jobStarted) runCatching { session.endJob() }
         }
         return printedSheets
     }
