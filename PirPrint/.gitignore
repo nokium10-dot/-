@@ -1,0 +1,6 @@
+# Never commit private Android release signing material
+app/release-key.p12
+app/release-key.jks
+*.keystore
+*.jks
+*.p12
