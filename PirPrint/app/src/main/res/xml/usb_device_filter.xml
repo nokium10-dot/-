@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Standard USB printer interface class. -->
+    <usb-device class="7" />
+    <!-- HP vendor ID, for HP devices that expose vendor-specific interfaces. -->
+    <usb-device vendor-id="1008" />
+</resources>
