@@ -44,21 +44,26 @@ jobs:
         with:
           gradle-version: "9.6.0"
 
-      - name: Restore original main-branch signing key
+      - name: Restore dedicated original Android 1.3.0 signing key
         uses: actions/cache/restore@v4
         with:
-          path: ~/.android/debug.keystore
-          key: m4a-to-mp3-android-signing-key-v1
+          path: ~/.android/legacy130.debug.keystore
+          key: m4a-to-mp3-android-legacy130-signing-key-v1
           fail-on-cache-miss: true
+
+      - name: Install original key as Gradle debug signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$HOME/.android/legacy130.debug.keystore"
+          mkdir -p "$HOME/.android"
+          cp "$HOME/.android/legacy130.debug.keystore" "$HOME/.android/debug.keystore"
 
       - name: Verify the original 1.3.0 signing key
         shell: bash
         run: |
           set -euo pipefail
           test -s "$HOME/.android/debug.keystore"
-          mkdir -p "$HOME/.android"
-          cp "$HOME/.android/debug.keystore" "$HOME/.android/legacy130.debug.keystore"
-
           EXPECTED="b48e5c298756d4de561d552462f3ecefabd66021299a46e08b54f1d381e09a9f"
           ACTUAL="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" \
             -storepass android -alias androiddebugkey \
