@@ -126,7 +126,7 @@ object PageRangeParser {
      */
     fun parse(input: String, totalPages: Int): List<Int> {
         require(totalPages > 0) { "В документе нет страниц." }
-        val value = input.trim().lowercase()
+        val value = input.trim().lowercase().replace('–', '-').replace('—', '-')
         if (value.isBlank() || value == "all" || value == "все" || value == "*") {
             return (0 until totalPages).toList()
         }
