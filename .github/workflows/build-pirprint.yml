@@ -1,4 +1,4 @@
-name: Build PirPrint APK
+name: Build PirPrint Pro APK
 
 on:
   push:
@@ -18,6 +18,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      HAS_RELEASE_KEY: ${{ secrets.PIRPRINT_KEYSTORE_BASE64 != '' && secrets.PIRPRINT_STORE_PASSWORD != '' && secrets.PIRPRINT_KEY_PASSWORD != '' && secrets.PIRPRINT_KEY_ALIAS != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,24 +30,46 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Reuse the same Android debug signing key between builds
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: pirprint-stable-debug-keystore-v1
+      - name: Restore permanent release signing key
+        if: env.HAS_RELEASE_KEY == 'true'
+        env:
+          PIRPRINT_KEYSTORE_BASE64: ${{ secrets.PIRPRINT_KEYSTORE_BASE64 }}
+        run: |
+          echo "$PIRPRINT_KEYSTORE_BASE64" | base64 --decode > PirPrint/app/release-key.p12
+          test -s PirPrint/app/release-key.p12
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Build debug APK
+      - name: Build signed release APK
+        if: env.HAS_RELEASE_KEY == 'true'
+        env:
+          PIRPRINT_KEYSTORE_PATH: release-key.p12
+          PIRPRINT_STORE_PASSWORD: ${{ secrets.PIRPRINT_STORE_PASSWORD }}
+          PIRPRINT_KEY_PASSWORD: ${{ secrets.PIRPRINT_KEY_PASSWORD }}
+          PIRPRINT_KEY_ALIAS: ${{ secrets.PIRPRINT_KEY_ALIAS }}
+        run: gradle -p PirPrint :app:assembleRelease --stacktrace
+
+      - name: Build debug APK until signing secrets are added
+        if: env.HAS_RELEASE_KEY != 'true'
         run: gradle -p PirPrint :app:assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Upload signed release APK
+        if: env.HAS_RELEASE_KEY == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: PirPrint-debug
+          name: PirPrint-Pro-release
+          path: PirPrint/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload debug APK fallback
+        if: env.HAS_RELEASE_KEY != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PirPrint-Pro-debug
           path: PirPrint/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
