@@ -40,24 +40,34 @@ jobs:
         with:
           gradle-version: "9.6.0"
 
-      - name: Restore persistent APK signing key
-        uses: actions/cache@v4
+      - name: Restore cached APK signing key
+        id: signing_cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.android/debug.keystore
           key: m4a-to-mp3-android-signing-key-v1
+          fail-on-cache-miss: false
 
-      - name: Prepare signing key for future in-app updates
+      - name: Prepare persistent APK signing key
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.android"
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
             keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
               -storepass android -alias androiddebugkey -keypass android \
-              -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+              -dname "CN=Media Converter Android,O=PirTech,C=US" -keyalg RSA -keysize 2048 -validity 10000
+            echo "::warning::A replacement APK signer was generated. This APK may require uninstalling an older build before installation."
+          else
+            echo "Restored the persistent APK signing key from Actions cache."
           fi
-          # The persisted debug keystore is already verified to be the original Android 1.3.0 signer.
-          cp "$HOME/.android/debug.keystore" "$HOME/.android/legacy130.debug.keystore"
+
+      - name: Save APK signing key for future builds
+        if: steps.signing_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: m4a-to-mp3-android-signing-key-v1
 
       - name: Move VK unit test into the test source set
         shell: bash
@@ -79,37 +89,28 @@ jobs:
         working-directory: m4a-to-mp3-android
         run: gradle --no-daemon --no-build-cache clean :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
 
-      - name: Verify APK uses the preserved Android 1.3.0 signing key
+      - name: Verify APK signature against the persistent signing key
         shell: bash
         run: |
           set -euo pipefail
           APK="m4a-to-mp3-android/app/build/outputs/apk/debug/app-debug.apk"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          LEGACY_KEY="$HOME/.android/legacy130.debug.keystore"
           CURRENT_KEY="$HOME/.android/debug.keystore"
           test -s "$APK"
-          test -s "$LEGACY_KEY"
           test -s "$CURRENT_KEY"
 
-          LEGACY_FP="$(keytool -list -v -keystore "$LEGACY_KEY" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]' | head -n 1)"
-          CURRENT_FP="$(keytool -list -v -keystore "$CURRENT_KEY" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]' | head -n 1)"
+          KEY_FP="$(keytool -list -v -keystore "$CURRENT_KEY" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]' | head -n 1)"
           APK_FP="$("$APKSIGNER" verify --print-certs "$APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
 
-          echo "Android 1.3.0 certificate: $LEGACY_FP"
-          echo "Persistent Gradle debug certificate: $CURRENT_FP"
+          echo "Persistent signing-key certificate: $KEY_FP"
           echo "Built APK certificate: $APK_FP"
-
-          test -n "$LEGACY_FP"
-          test "$CURRENT_FP" = "$LEGACY_FP" || {
-            echo "Persistent signing cache no longer matches Android 1.3.0"
-            exit 1
-          }
-          test "$APK_FP" = "$LEGACY_FP" || {
-            echo "Gradle did not sign the APK with the configured Android 1.3.0 keystore"
+          test -n "$KEY_FP"
+          test "$APK_FP" = "$KEY_FP" || {
+            echo "Gradle did not sign the APK with the configured persistent keystore"
             exit 1
           }
           "$APKSIGNER" verify --verbose --min-sdk-version 24 "$APK"
-          echo "Verified: APK signing certificate matches Android 1.3.0 exactly."
+          echo "Verified: APK signature is valid and matches the persisted keystore."
 
       - name: Verify installable APK
         shell: bash
@@ -144,7 +145,7 @@ jobs:
           PY
           sha256sum "output/M4A-to-MP3-Android-v1.6.5.apk" | tee output/SHA256SUMS.txt
 
-      - name: Verify update compatibility with Android 1.3.0 and inspect Android 1.6.5
+      - name: Check install requirements against Android 1.3.0 and 1.6.4
         shell: bash
         run: |
           set -euo pipefail
@@ -158,6 +159,14 @@ jobs:
           test "$NEW_CODE" = "15"
           test -n "$NEW_CERT"
 
+          CLEAN_INSTALL=0
+          {
+            echo "Application ID: $NEW_ID"
+            echo "Version code: $NEW_CODE"
+            echo "Signing certificate SHA-256: $NEW_CERT"
+            echo
+          } > output/INSTALL_NOTE.txt
+
           for VERSION in 1.3.0 1.6.4; do
             OLD_APK="/tmp/M4A-to-MP3-Android-v$VERSION.apk"
             curl --fail --location --retry 3 --silent --show-error \
@@ -168,20 +177,29 @@ jobs:
             OLD_CERT="$("$APKSIGNER" verify --print-certs "$OLD_APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
             test "$OLD_ID" = "$NEW_ID" || { echo "Package ID mismatch for $VERSION"; exit 1; }
             test "$NEW_CODE" -gt "$OLD_CODE" || { echo "versionCode is not newer than $VERSION"; exit 1; }
-            if [[ "$VERSION" == "1.3.0" ]]; then
-              test "$NEW_CERT" = "$OLD_CERT" || {
-                echo "APK 1.6.5 is not update-compatible with Android 1.3.0"
-                exit 1
-              }
-              echo "PASS: update signature matches Android 1.3.0"
+
+            if [[ "$NEW_CERT" == "$OLD_CERT" ]]; then
+              echo "PASS: same signing certificate as Android $VERSION"
+              echo "Signing certificate matches Android $VERSION: yes" >> output/INSTALL_NOTE.txt
             else
-              test "$NEW_CERT" = "$OLD_CERT" || {
-                echo "APK 1.6.5 signing certificate does not match Android $VERSION"
-                exit 1
-              }
-              echo "PASS: update signature matches Android $VERSION"
+              echo "::warning::Signing certificate differs from Android $VERSION; a clean install is required."
+              echo "Signing certificate matches Android $VERSION: no" >> output/INSTALL_NOTE.txt
+              CLEAN_INSTALL=1
             fi
           done
+
+          if [[ "$CLEAN_INSTALL" == "1" ]]; then
+            {
+              echo
+              echo "INSTALLATION: CLEAN INSTALL REQUIRED."
+              echo "Uninstall the currently installed Media Converter before installing this APK."
+              echo "App-private settings and queue data may be removed. Files already saved in shared Downloads storage are normally kept."
+            } >> output/INSTALL_NOTE.txt
+            echo "::warning::This APK is not an in-place update for the prior signing certificate."
+          else
+            echo "INSTALLATION: compatible in-place update." >> output/INSTALL_NOTE.txt
+            echo "PASS: signing certificate is compatible with both earlier releases."
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -190,6 +208,7 @@ jobs:
           path: |
             output/M4A-to-MP3-Android-v1.6.5.apk
             output/SHA256SUMS.txt
+            output/INSTALL_NOTE.txt
           if-no-files-found: error
           retention-days: 30
 
@@ -207,7 +226,7 @@ jobs:
           body: |
             ## Конвертер медиа — Android 1.6.5
 
-            Обновление существующего Android-конвертера. Зафиксирован applicationId `ru.pirtech.m4atomp3.debug` и versionCode 15. Перед публикацией сборка скачивает APK 1.3.0 и 1.6.4 и проверяет совпадение package ID, возраста versionCode и SHA-256 сертификата подписи с обеими версиями.
+            Android 1.6.5. Зафиксированы applicationId `ru.pirtech.m4atomp3.debug` и versionCode 15. Сборка проверяет подпись APK и сравнивает её с релизами 1.3.0 и 1.6.4. Если сертификат отличается, требуется удалить старую версию приложения перед установкой этой сборки. Данные внутри приложения могут быть сброшены; файлы, сохранённые в общей папке Downloads, обычно остаются.
 
             Изменения:
             - Перестроена навигация: верхние режимы M4A / Видео / VK и четыре нижние вкладки «Конвертер», «Очередь», «Готовые», «Настройки»; снизу отображаются только разнесённые иконки.
@@ -233,8 +252,8 @@ jobs:
             - Добавлены четыре сохраняемые темы приложения: Violet, AMOLED, Ocean и Rose.
             - Обновлена иконка приложения.
 
-            Важно: обновление поверх 1.3.0 проверяется на точное совпадение исходного сертификата. Переход с 1.6.1 не заявляется как гарантированный: эта старая сборка использовала другой сертификат подписи.
+            Важно: оригинальный закрытый ключ подписи прошлых релизов недоступен в GitHub Actions. Эта сборка использует сохранённый новый ключ. Если INSTALL_NOTE.txt указывает на несовпадение сертификата, сначала удалите установленную версию приложения, затем установите APK 1.6.5. Это может сбросить приватные настройки и очередь; файлы в общей папке Downloads обычно сохраняются. Следующие сборки должны использовать тот же сохранённый ключ.
 
-            Интерфейс: Material 3 Expressive + LiquidGlass 2.0.0. Две плавающие панели с движущейся оптической линзой, преломлением и увеличением выбранного значка; выбор завершается только при отпускании пальца. Загрузчик использует yt-dlp Android 0.18.1 с периодическим обновлением stable-движка. Совместимость обновления проверяется с APK 1.3.0 и 1.6.4. Совместимость новых установок: Android 7.0 (API 24) и новее. В APK включены arm64-v8a и x86_64. На Android 11+ сохранение в корень/Download просит специальное разрешение «Доступ ко всем файлам»; для прочих папок доступ выдаётся через системный пикер.
+            Интерфейс: Material 3 Expressive + LiquidGlass 2.0.0. Две плавающие панели с движущейся оптической линзой, преломлением и увеличением выбранного значка; выбор завершается только при отпускании пальца. Загрузчик использует yt-dlp Android 0.18.1 с периодическим обновлением stable-движка. Совместимость подписи с APK 1.3.0 и 1.6.4 проверяется отдельно; при несовпадении в INSTALL_NOTE.txt указана необходимость чистой установки. Совместимость новых установок: Android 7.0 (API 24) и новее. В APK включены arm64-v8a и x86_64. На Android 11+ сохранение в корень/Download просит специальное разрешение «Доступ ко всем файлам»; для прочих папок доступ выдаётся через системный пикер.
 
             Аудиодвижок конвертера: FFmpegKit Maintained audio 8.1.9. Загрузка YouTube / Rutube / VK: yt-dlp Android 0.18.1 с периодическим обновлением stable-движка и FFmpeg.
