@@ -197,7 +197,7 @@ class MainActivity : ComponentActivity() {
         scanUsb(requestPermission = true)
     }
 
-    override fun onPause() {
+    override fun onDestroy() {
         if (receiverRegistered) {
             try {
                 unregisterReceiver(usbReceiver)
@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
             }
             receiverRegistered = false
         }
-        super.onPause()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
