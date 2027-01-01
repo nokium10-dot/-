@@ -21,25 +21,139 @@ class PrinterSession private constructor(
     @Volatile
     private var closed = false
 
+    var deviceId: String = ""
+        private set
+
+    fun startJob(settings: PrintSettings) {
+        checkOpen()
+        val p = settings.safe()
+        sendText("\u001B%-12345X")
+        sendText("@PJL JOB NAME=\"PIRPRINT\"\\r\\n")
+        sendText("@PJL ENTER LANGUAGE=PCL\\r\\n")
+        sendText("\u001BE")
+        // PCL page environment settings for this whole print job.
+        sendText("\u001B&l" + p.duplex.pclValue + "S")
+        sendText("\u001B&l" + p.source.pclValue + "H")
+        sendText("\u001B&l" + p.mediaType.pclValue + "M")
+        if (p.tonerSave || p.quality.tonerSave) {
+            sendText("\u001B*o1Q")
+        } else {
+            sendText("\u001B*o0Q")
+        }
+    }
+
     fun printBitmap(bitmap: Bitmap, settings: PrintSettings, landscape: Boolean) {
-        check(!closed) { "USB-соединение уже закрыто." }
+        checkOpen()
         Pcl5RasterDriver.streamPage(bitmap, settings.safe(), landscape, ::writeAll)
     }
 
+    fun printTestPage(settings: PrintSettings) {
+        val safe = settings.safe().copy(
+            paper = PaperSize.A4,
+            orientation = PageOrientation.PORTRAIT,
+            scaling = PageScaling.FIT,
+            pagesPerSheet = 1
+        )
+        val dpi = minOf(safe.dpi, 300)
+        val width = (210f / 25.4f * dpi).toInt()
+        val height = (297f / 25.4f * dpi).toInt()
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = android.graphics.Canvas(bitmap)
+            canvas.drawColor(android.graphics.Color.WHITE)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.BLACK
+                textSize = 32f
+                typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            }
+            canvas.drawText("PIR PRINT - TEST PAGE", 32f, 64f, paint)
+            paint.textSize = 20f
+            paint.typeface = android.graphics.Typeface.DEFAULT
+            canvas.drawText("USB OTG / PCL 5e", 32f, 104f, paint)
+            canvas.drawText("Resolution: " + dpi + " DPI", 32f, 142f, paint)
+            canvas.drawText("If this text is readable, data was received.", 32f, 180f, paint)
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = 3f
+            canvas.drawRect(32f, 210f, width - 32f, height - 32f, paint)
+            paint.style = android.graphics.Paint.Style.FILL
+            for (i in 0..7) {
+                val y = 250f + i * 36f
+                paint.strokeWidth = 2f
+                canvas.drawLine(48f, y, width - 48f, y, paint)
+            }
+            startJob(safe)
+            printBitmap(bitmap, safe, false)
+            endJob()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun readPrinterDeviceId(): String {
+        checkOpen()
+        val buffer = ByteArray(2048)
+        val result = connection.controlTransfer(
+            0xA1,
+            0x00,
+            0,
+            printerInterface.id,
+            buffer,
+            buffer.size,
+            2000
+        )
+        if (result < 2) return ""
+        val length = ((buffer[0].toInt() and 0xFF) shl 8) or (buffer[1].toInt() and 0xFF)
+        val actual = minOf(result, length + 2, buffer.size)
+        return runCatching {
+            String(buffer, 2, (actual - 2).coerceAtLeast(0), StandardCharsets.US_ASCII)
+                .trim('\u0000', '\r', '\n', ' ')
+        }.getOrDefault("")
+    }
+
+    fun readPortStatus(): Int? {
+        checkOpen()
+        val buffer = ByteArray(1)
+        val result = connection.controlTransfer(
+            0xA1,
+            0x01,
+            0,
+            printerInterface.id,
+            buffer,
+            1,
+            1500
+        )
+        return if (result == 1) buffer[0].toInt() and 0xFF else null
+    }
+
+    fun endJob() {
+        if (closed) return
+        sendText("\u001B%-12345X")
+        sendText("@PJL EOJ NAME=\"PIRPRINT\"\\r\\n")
+        sendText("\u001B%-12345X")
+    }
+
+    private fun sendText(value: String) {
+        writeAll(value.toByteArray(StandardCharsets.US_ASCII))
+    }
+
     private fun writeAll(data: ByteArray) {
-        if (closed) throw IOException("USB-соединение уже закрыто.")
+        checkOpen()
         var offset = 0
         while (offset < data.size) {
             val length = minOf(16 * 1024, data.size - offset)
             val sent = connection.bulkTransfer(output, data, offset, length, 60_000)
             if (sent <= 0) {
                 throw IOException(
-                    "Принтер не принял данные по USB (код $sent). " +
+                    "Принтер не принял данные по USB (код " + sent + "). " +
                         "Проверьте OTG-переходник, кабель и состояние принтера."
                 )
             }
             offset += sent
         }
+    }
+
+    private fun checkOpen() {
+        if (closed) throw IOException("USB-соединение уже закрыто.")
     }
 
     override fun close() {
@@ -72,18 +186,17 @@ class PrinterSession private constructor(
                     if (out != null) intf to out else null
                 }
 
-            // Prefer the USB Printer Class interface. HP vendor-specific interfaces
-            // are considered only as a fallback for HP VID 03F0.
             val selected = candidates.firstOrNull { (intf, _) ->
                 intf.interfaceClass == 7 && intf.interfaceSubclass == 1
-            } ?: candidates.firstOrNull { (intf, _) -> intf.interfaceClass == 7 }
-                ?: if (device.vendorId == 0x03F0) candidates.firstOrNull() else null
+            } ?: candidates.firstOrNull { (intf, _) ->
+                intf.interfaceClass == 7
+            } ?: if (device.vendorId == 0x03F0) candidates.firstOrNull() else null
 
             if (selected == null) {
                 connection.close()
                 throw IOException(
                     "Не найден совместимый USB-интерфейс принтера. " +
-                        "Устройство найдено, но его протокол печати не распознан."
+                        "Устройство обнаружено, но канал печати не распознан."
                 )
             }
 
@@ -93,31 +206,18 @@ class PrinterSession private constructor(
                 throw IOException("Не удалось открыть интерфейс печати USB.")
             }
 
-            // USB Printer Class SOFT_RESET (best effort). Some HP models do not
-            // implement this request; raw PCL printing can still proceed.
-            runCatching {
-                connection.controlTransfer(
-                    0x21,
-                    2,
-                    0,
-                    printerInterface.id,
-                    null,
-                    0,
-                    1500
-                )
-            }
-
-            return PrinterSession(connection, printerInterface, output)
+            val session = PrinterSession(connection, printerInterface, output)
+            session.deviceId = session.readPrinterDeviceId()
+            return session
         }
     }
 }
 
 /**
- * PCL 5e monochrome raster driver.
+ * HP PCL5e monochrome raster driver.
  *
- * Uses the documented PCL order: presentation, resolution, raster dimensions,
- * start graphics, compression, row transfers, end graphics. Rows use TIFF
- * PackBits (PCL compression method 2) to reduce USB transfer size.
+ * Data is transferred one raster row at a time to keep memory use predictable.
+ * TIFF PackBits compression is supported by PCL raster graphics mode 2.
  */
 private object Pcl5RasterDriver {
     fun streamPage(
@@ -136,20 +236,14 @@ private object Pcl5RasterDriver {
             send(value.toByteArray(StandardCharsets.US_ASCII))
         }
 
-        val paper = settings.paper
-        // Explicit PJL envelope prevents printers left in a previous language
-        // or job state from interpreting the raster bytes as plain text.
-        command("\u001B%-12345X")
-        command("@PJL JOB NAME=\"PIRPRINT\"\r\n")
-        command("@PJL ENTER LANGUAGE=PCL\r\n")
         command("\u001BE")
-        command("\u001B&l${paper.pclCode}A")
+        command("\u001B&l" + settings.paper.pclCode + "A")
         command(if (landscape) "\u001B&l1O" else "\u001B&l0O")
         command("\u001B&l0E")
+        command("\u001B*t" + settings.dpi + "R")
         command("\u001B*r0F")
-        command("\u001B*t${settings.dpi}R")
-        command("\u001B*r${height}T")
-        command("\u001B*r${width}S")
+        command("\u001B*r" + width + "S")
+        command("\u001B*r" + height + "T")
         command("\u001B*p0x0Y")
         command("\u001B*r0A")
         command("\u001B*b2M")
@@ -157,6 +251,18 @@ private object Pcl5RasterDriver {
         val pixels = IntArray(width)
         val rowBytes = (width + 7) / 8
         val rawRow = ByteArray(rowBytes)
+        val thresholdBase = when (settings.dither) {
+            DitherMode.TEXT -> 144
+            DitherMode.PHOTO -> 128
+            DitherMode.MIXED -> 136
+        }
+        val bayer = arrayOf(
+            intArrayOf(0, 8, 2, 10),
+            intArrayOf(12, 4, 14, 6),
+            intArrayOf(3, 11, 1, 9),
+            intArrayOf(15, 7, 13, 5)
+        )
+
         for (y in 0 until height) {
             bitmap.getPixels(pixels, 0, width, 0, y, width, 1)
             rawRow.fill(0)
@@ -168,32 +274,34 @@ private object Pcl5RasterDriver {
                 val blue = color and 0xFF
                 var luminance = (red * 299 + green * 587 + blue * 114) / 1000
 
-                luminance = ((luminance - 128) * settings.contrast / 100 + 128 + settings.brightness * 2)
-                    .coerceIn(0, 255)
-                val economyOffset = if (settings.tonerSave) 18 else 0
-                val threshold = 128 + economyOffset
+                luminance = ((luminance - 128) * settings.contrast / 100 +
+                    128 + settings.brightness * 2).coerceIn(0, 255)
+
+                val ditherOffset = if (settings.dither == DitherMode.PHOTO) {
+                    (bayer[y and 3][x and 3] - 7) * 7
+                } else {
+                    0
+                }
+                val economyOffset = if (settings.tonerSave || settings.quality.tonerSave) 18 else 0
+                val threshold = (thresholdBase + ditherOffset + economyOffset).coerceIn(60, 210)
 
                 if (luminance < threshold) {
                     val byteIndex = x ushr 3
-                    rawRow[byteIndex] = (rawRow[byteIndex].toInt() or (1 shl (7 - (x and 7)))).toByte()
+                    rawRow[byteIndex] = (
+                        rawRow[byteIndex].toInt() or (1 shl (7 - (x and 7)))
+                    ).toByte()
                 }
             }
 
             val encoded = encodePackBits(rawRow)
-            command("\u001B*b${encoded.size}W")
+            command("\u001B*b" + encoded.size + "W")
             send(encoded)
         }
 
         command("\u001B*rB")
         command("\u000C")
-        command("\u001B%-12345X")
     }
 
-    /**
-     * TIFF PackBits row encoding:
-     * 0..127 => next control+1 bytes are literal;
-     * -1..-127 => repeat next byte 1-control times.
-     */
     private fun encodePackBits(source: ByteArray): ByteArray {
         val out = ByteArrayOutputStream(source.size + 16)
         var index = 0
