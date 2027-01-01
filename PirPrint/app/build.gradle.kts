@@ -25,6 +25,25 @@ android {
         jvmTarget = "17"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file(
+                System.getenv("PIRPRINT_KEYSTORE_PATH") ?: "release-key.p12"
+            )
+            storeType = "PKCS12"
+            storePassword = System.getenv("PIRPRINT_STORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("PIRPRINT_KEY_ALIAS") ?: "pirprint-release"
+            keyPassword = System.getenv("PIRPRINT_KEY_PASSWORD") ?: ""
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
