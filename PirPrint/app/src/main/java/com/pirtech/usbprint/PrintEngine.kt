@@ -531,7 +531,7 @@ object PrintEngine {
                     result.append("ЛИСТ: ").append(sheet.sheetName).append('\n')
                     for (row in sheet) {
                         val values = ArrayList<String>()
-                        for (cellIndex in 0 until row.lastCellNum.coerceAtLeast(0)) {
+                        for (cellIndex in 0 until row.lastCellNum.toInt().coerceAtLeast(0)) {
                             val cell = row.getCell(cellIndex)
                             values.add(if (cell == null) "" else formatter.formatCellValue(cell, evaluator))
                         }
