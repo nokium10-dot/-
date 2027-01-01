@@ -136,18 +136,20 @@ internal fun VideoToMp3Screen(
 }
 
 @Composable
-internal fun VKDownloadScreen(
+internal fun OnlineVideoDownloadScreen(
     workInfo: WorkInfo?,
     onStart: (String, String) -> Unit,
     onCancel: () -> Unit
 ) {
     var url by rememberSaveable { mutableStateOf("") }
-    var selectedFormat by rememberSaveable { mutableStateOf("avi") }
+    var selectedFormat by rememberSaveable { mutableStateOf("mp4") }
     val state = workInfo?.state
     val isRunning = state != null && !state.isFinished
     val phase = workInfo?.progress?.getString("phase").orEmpty()
     val selectedWorkFormat = workInfo?.progress?.getString("format").orEmpty().ifBlank { selectedFormat }
     val formatLabel = if (selectedWorkFormat.equals("mp4", true)) "MP4" else "AVI"
+    val detectedPlatform = remember(url) { runCatching { OnlineVideoLinkPolicy.normalize(url).platform.displayName }.getOrNull() }
+    val platformProgress = workInfo?.progress?.getString("platform").orEmpty()
     val progress = workInfo?.progress?.getInt("progress", 0)?.coerceIn(0, 100) ?: 0
     val downloadProgress = workInfo?.progress?.getInt("download_progress", if (phase == "convert" || phase == "publish") 100 else progress)?.coerceIn(0, 100) ?: 0
     val conversionProgress = workInfo?.progress?.getInt("conversion_progress", 0)?.coerceIn(0, 100) ?: 0
@@ -173,8 +175,8 @@ internal fun VKDownloadScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("VK VIDEO DOWNLOADER", color = MediaAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-            Text("VK DOWNLOADER", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+            Text("ONLINE VIDEO DOWNLOADER", color = MediaAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+            Text("VIDEO DOWNLOADER", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
             Text("Скачивание видео в выбранном формате.", color = MediaMuted, fontSize = 12.sp)
         }
         Card(
@@ -191,8 +193,8 @@ internal fun VKDownloadScreen(
                         Icon(Icons.Default.Link, null, tint = MediaAccent, modifier = Modifier.size(25.dp))
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("Ссылка VK", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("Видео, клипы и ссылки VK Live", color = MediaMuted, fontSize = 11.sp)
+                        Text("Ссылка на видео", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("YouTube · Rutube · VK", color = MediaMuted, fontSize = 11.sp)
                     }
                 }
                 OutlinedTextField(
@@ -201,8 +203,15 @@ internal fun VKDownloadScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(17.dp),
-                    label = { Text("Вставь ссылку VK") },
-                    placeholder = { Text("https://vkvideo.ru/live-…") }
+                    label = { Text("Вставь ссылку на видео") },
+                    placeholder = { Text("youtube.com / rutube.ru / vkvideo.ru") }
+                )
+                Text(
+                    detectedPlatform?.let { "ОБНАРУЖЕН СЕРВИС · $it" } ?: "ССЫЛКА БУДЕТ ПРОВЕРЕНА ПЕРЕД СКАЧИВАНИЕМ",
+                    color = detectedPlatform?.let { MediaAccent } ?: MediaMuted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp
                 )
                 Text("ФОРМАТ ФАЙЛА", color = MediaMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -234,7 +243,7 @@ internal fun VKDownloadScreen(
                 }
                 Text(
                     if (selectedFormat == "avi") "AVI будет перекодирован в MPEG‑4 с MP3-аудио. Процесс перекодирования будет показан отдельно."
-                    else "MP4 сохраняется без повторного перекодирования, если доступный поток поддерживает контейнер MP4.",
+                    else "Сохраняется MP4 с наилучшим доступным качеством без перекодирования, когда источник предоставляет MP4-поток.",
                     color = MediaMuted,
                     fontSize = 10.sp
                 )
@@ -273,6 +282,9 @@ internal fun VKDownloadScreen(
                         )
                     }
                     if (isRunning) {
+                        if (platformProgress.isNotBlank()) {
+                            Text("Источник · " + platformProgress, color = MediaMuted, fontSize = 10.sp)
+                        }
                         if (phase == "convert" || phase == "publish") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("СКАЧИВАНИЕ", color = MediaMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
@@ -313,7 +325,7 @@ internal fun VKDownloadScreen(
                     }
                     if (state == WorkInfo.State.SUCCEEDED) {
                         Text(
-                            if (fileName.isNotBlank()) fileName else "AVI сохранён в Download/VK Видео.",
+                            if (fileName.isNotBlank()) fileName else "Видео сохранено в Download/Видео.",
                             color = MediaAccent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -332,9 +344,9 @@ internal fun VKDownloadScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("Формат AVI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Поддерживаемые источники", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text(
-                    "Видео перекодируется в MPEG‑4 Part 2, звук — в MP3. Поэтому AVI получится совместимее, чем простое переименование MP4.",
+                    "Работают публичные ссылки YouTube, Rutube и VK. Приватные ролики, платный доступ и DRM не поддерживаются.",
                     color = MediaMuted,
                     fontSize = 11.sp
                 )
